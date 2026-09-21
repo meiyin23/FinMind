@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+firebase-admin
+openai
+google-cloud-vision
+python-dotenv
+pydantic
+pydantic-settings
+python-multipart

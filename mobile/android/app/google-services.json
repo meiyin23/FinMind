@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "337028333564",
+    "project_id": "finmind-23013634",
+    "storage_bucket": "finmind-23013634.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:337028333564:android:c25b6f29db73ed0e337c79",
+        "android_client_info": {
+          "package_name": "com.finmind.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDuhto2zw0p91OievMcexDYX63GfY7OfOw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

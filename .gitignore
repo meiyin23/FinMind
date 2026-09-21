@@ -1,0 +1,20 @@
+# Flutter
+mobile/build/
+mobile/.dart_tool/
+mobile/.flutter-plugin-registrant/
+mobile/ios/Pods/
+mobile/ios/Flutter/Flutter.framework
+mobile/**/*.g.dart
+
+# Python
+backend/venv/
+backend/__pycache__/
+backend/**/__pycache__/
+*.pyc
+
+# Secrets
+backend/.env
+backend/secrets/
+
+# macOS
+.DS_Store

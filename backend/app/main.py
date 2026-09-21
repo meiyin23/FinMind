@@ -1,0 +1,19 @@
+from fastapi import Depends, FastAPI
+
+from app.core.firebase import verify_token
+
+app = FastAPI(title="FinMind API")
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
+
+@app.get("/whoami")
+async def whoami(uid: str = Depends(verify_token)):
+    """Week 1 acceptance test: proves the full round trip — Flutter client
+    signs in via Firebase Auth, sends the ID token as a bearer token, and this
+    endpoint verifies it via the Firebase Admin SDK and returns the uid.
+    """
+    return {"uid": uid}
