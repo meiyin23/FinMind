@@ -1,18 +1,42 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-/// Thin wrapper around FirebaseAuth (FR-01a/b: register + log in with
-/// email/password). Session persistence across app restarts (NFR-07c) is
-/// the default behavior of firebase_auth, so no extra code is needed here
-/// for that.
+/// Thin wrapper around FirebaseAuth (FR-01a/b/c: register, log in, reset
+/// password, all via email/password). Session persistence across app
+/// restarts (NFR-07c) is the default behavior of firebase_auth, so no extra
+/// code is needed here for that.
 class AuthRepository {
   final FirebaseAuth _auth;
-  AuthRepository({FirebaseAuth? auth}) : _auth = auth ?? FirebaseAuth.instance;
+  final FirebaseFirestore _firestore;
+  AuthRepository({FirebaseAuth? auth, FirebaseFirestore? firestore})
+      : _auth = auth ?? FirebaseAuth.instance,
+        _firestore = firestore ?? FirebaseFirestore.instance;
 
   Stream<User?> get authStateChanges => _auth.authStateChanges();
   User? get currentUser => _auth.currentUser;
 
-  Future<UserCredential> signUp({required String email, required String password}) {
-    return _auth.createUserWithEmailAndPassword(email: email, password: password);
+  /// Creates the Firebase Auth account, then writes the corresponding
+  /// `users/{uid}` Firestore document (per the CP1 data dictionary: userID,
+  /// email, fullName, createdAt, updatedAt).
+  Future<UserCredential> signUp({
+    required String email,
+    required String password,
+    required String fullName,
+  }) async {
+    final credential = await _auth.createUserWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
+    await credential.user?.updateDisplayName(fullName);
+    await _firestore.collection('users').doc(credential.user!.uid).set({
+      'userID': credential.user!.uid,
+      'email': email,
+      'fullName': fullName,
+      'profileImageURL': null,
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    return credential;
   }
 
   Future<UserCredential> signIn({required String email, required String password}) {
@@ -20,6 +44,10 @@ class AuthRepository {
   }
 
   Future<void> signOut() => _auth.signOut();
+
+  Future<void> sendPasswordReset(String email) {
+    return _auth.sendPasswordResetEmail(email: email);
+  }
 
   Future<String> getIdToken() async {
     final user = _auth.currentUser;
