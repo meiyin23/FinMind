@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/hero_icon_avatar.dart';
 import '../../core/segmented_toggle.dart';
+import '../../core/tap_scale.dart';
 import 'category.dart';
 import 'finance_repository.dart';
 import 'models.dart';
@@ -15,7 +17,8 @@ import 'models.dart';
 /// process the image.
 class AddTransactionScreen extends StatefulWidget {
   final bool initialScanMode;
-  const AddTransactionScreen({super.key, this.initialScanMode = false});
+  final String? heroTag;
+  const AddTransactionScreen({super.key, this.initialScanMode = false, this.heroTag});
 
   @override
   State<AddTransactionScreen> createState() => _AddTransactionScreenState();
@@ -87,13 +90,37 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Transaction')),
+      appBar: AppBar(),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Row(
+                children: [
+                  if (widget.heroTag != null)
+                    Hero(
+                      tag: widget.heroTag!,
+                      child: HeroIconAvatar(
+                        icon: Icons.receipt_long_rounded,
+                        background: scheme.primary,
+                        foreground: scheme.onPrimary,
+                        size: 44,
+                      ),
+                    )
+                  else
+                    HeroIconAvatar(
+                      icon: Icons.receipt_long_rounded,
+                      background: scheme.primary,
+                      foreground: scheme.onPrimary,
+                      size: 44,
+                    ),
+                  const SizedBox(width: 14),
+                  Text('Add Transaction', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                ],
+              ),
+              const SizedBox(height: 20),
               SegmentedToggle(
                 leftLabel: 'Manual',
                 rightLabel: 'Scan Receipt',
@@ -134,9 +161,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                     spacing: 8,
                     runSpacing: 8,
                     children: incomeSourceSuggestions.map((s) {
-                      return ActionChip(
-                        label: Text(s),
-                        onPressed: () => _merchantController.text = s,
+                      return TapScale(
+                        child: ActionChip(
+                          label: Text(s),
+                          onPressed: () => _merchantController.text = s,
+                        ),
                       );
                     }).toList(),
                   ),
@@ -150,11 +179,13 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                     runSpacing: 8,
                     children: ExpenseCategory.values.map((c) {
                       final selected = _selectedCategory == c;
-                      return ChoiceChip(
-                        label: Text(c.label),
-                        avatar: Icon(c.icon, size: 16, color: selected ? scheme.onPrimary : c.color),
-                        selected: selected,
-                        onSelected: (_) => setState(() => _selectedCategory = c),
+                      return TapScale(
+                        child: ChoiceChip(
+                          label: Text(c.label),
+                          avatar: Icon(c.icon, size: 16, color: selected ? scheme.onPrimary : c.color),
+                          selected: selected,
+                          onSelected: (_) => setState(() => _selectedCategory = c),
+                        ),
                       );
                     }).toList(),
                   ),

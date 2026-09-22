@@ -1,11 +1,27 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
+import '../../core/animated_counter.dart';
+import '../../core/tap_scale.dart';
 import '../auth/auth_repository.dart';
 import 'add_transaction_screen.dart';
 import 'category.dart';
 import 'finance_repository.dart';
 import 'models.dart';
+
+/// Base delay + stagger step for the entrance animation of each Dashboard
+/// section, so the cascade reads top-to-bottom rather than all sections
+/// fading in simultaneously.
+const _staggerStep = Duration(milliseconds: 70);
+
+extension _Reveal on Widget {
+  Widget revealed(int index) {
+    return animate(delay: _staggerStep * index)
+        .fadeIn(duration: 360.ms, curve: Curves.easeOut)
+        .slideY(begin: 0.08, end: 0, duration: 360.ms, curve: Curves.easeOut);
+  }
+}
 
 /// Personal Finance Module — Dashboard (CP1 §3.6.11.2, Fig 3.34). Reworked
 /// visually to match the app's established dark/light theme rather than a
@@ -23,7 +39,10 @@ class DashboardScreen extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      body: SafeArea(
+      body: Stack(
+        children: [
+          const _AmbientGlow(),
+          SafeArea(
         child: StreamBuilder<BudgetModel?>(
           stream: repository.currentMonthBudget(),
           builder: (context, budgetSnap) {
@@ -53,46 +72,47 @@ class DashboardScreen extends StatelessWidget {
                 final topCategories = categoryTotals.entries.toList()
                   ..sort((a, b) => b.value.compareTo(a.value));
 
+                var step = 0;
                 return RefreshIndicator(
                   onRefresh: () async {},
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
                     children: [
-                      _Header(user: user, scheme: scheme),
+                      _Header(user: user, scheme: scheme).revealed(step++),
                       const SizedBox(height: 24),
                       if (isLoading)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 40),
-                          child: Center(child: CircularProgressIndicator()),
-                        )
+                        _DashboardSkeleton(scheme: scheme)
                       else ...[
-                        if (budget == null)
-                          _SetBudgetCard(repository: repository, scheme: scheme)
-                        else
-                          _BudgetCard(budget: budget, spent: totalExpense, scheme: scheme),
+                        (budget == null
+                                ? _SetBudgetCard(repository: repository, scheme: scheme)
+                                : _BudgetCard(budget: budget, spent: totalExpense, scheme: scheme))
+                            .revealed(step++),
                         const SizedBox(height: 16),
-                        _StatsRow(income: totalIncome, netCashFlow: netCashFlow, scheme: scheme),
+                        _StatsRow(income: totalIncome, netCashFlow: netCashFlow, scheme: scheme)
+                            .revealed(step++),
                         const SizedBox(height: 24),
-                        _ShortcutsRow(scheme: scheme),
+                        _ShortcutsRow(scheme: scheme).revealed(step++),
                         const SizedBox(height: 28),
                         if (topCategories.isNotEmpty) ...[
                           _SectionTitle('Top categories this month', scheme: scheme),
                           const SizedBox(height: 12),
-                          _TopCategories(entries: topCategories.take(3).toList(), scheme: scheme),
+                          _TopCategories(entries: topCategories.take(3).toList(), scheme: scheme)
+                              .revealed(step++),
                           const SizedBox(height: 28),
                         ],
                         _SectionTitle(
                           'Recent transactions',
                           scheme: scheme,
+                          showLivePulse: true,
                           trailing: transactions.isEmpty
                               ? null
                               : TextButton(onPressed: () {}, child: const Text('See all')),
                         ),
                         const SizedBox(height: 8),
                         if (transactions.isEmpty)
-                          _EmptyTransactions(scheme: scheme)
+                          _EmptyTransactions(scheme: scheme).revealed(step++)
                         else
-                          ..._buildTransactionTiles(transactions.take(5).toList(), scheme),
+                          ..._buildTransactionTiles(transactions.take(5).toList(), scheme, step++),
                       ],
                     ],
                   ),
@@ -102,11 +122,16 @@ class DashboardScreen extends StatelessWidget {
           },
         ),
       ),
+        ],
+      ),
     );
   }
 
-  List<Widget> _buildTransactionTiles(List<TransactionModel> items, ColorScheme scheme) {
-    return items.map((t) => _TransactionTile(transaction: t, scheme: scheme)).toList();
+  List<Widget> _buildTransactionTiles(List<TransactionModel> items, ColorScheme scheme, int baseStep) {
+    return [
+      for (final (i, t) in items.indexed)
+        _TransactionTile(transaction: t, scheme: scheme).revealed(baseStep + i),
+    ];
   }
 }
 
@@ -263,30 +288,20 @@ class _BudgetCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                'RM ${spent.toStringAsFixed(2)}',
-                style: textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                'of RM ${budget.budgetLimit.toStringAsFixed(2)} budget',
-                style: TextStyle(color: scheme.onSurfaceVariant),
-              ),
-            ],
+          AnimatedRM(
+            value: spent,
+            style: textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
           ),
-          const SizedBox(height: 14),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 10,
-              backgroundColor: scheme.surface,
-              color: isOverBudget ? scheme.error : scheme.primary,
-            ),
+          const SizedBox(height: 2),
+          Text(
+            'of RM ${budget.budgetLimit.toStringAsFixed(2)} budget',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          _ShimmerBar(
+            progress: progress,
+            color: isOverBudget ? scheme.error : scheme.primary,
+            backgroundColor: scheme.surface,
           ),
           const SizedBox(height: 10),
           if (isOverBudget)
@@ -370,8 +385,9 @@ class _StatTile extends StatelessWidget {
           Text(label.toUpperCase(),
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          Text(
-            '$sign RM ${value.abs().toStringAsFixed(2)}',
+          AnimatedRM(
+            value: value.abs(),
+            prefix: '$sign RM ',
             style: TextStyle(color: valueColor, fontWeight: FontWeight.w800, fontSize: 16),
           ),
         ],
@@ -379,6 +395,8 @@ class _StatTile extends StatelessWidget {
     );
   }
 }
+
+const kScanReceiptHeroTag = 'scan-receipt-hero';
 
 class _ShortcutsRow extends StatelessWidget {
   final ColorScheme scheme;
@@ -399,8 +417,14 @@ class _ShortcutsRow extends StatelessWidget {
             icon: Icons.document_scanner_rounded,
             label: 'Scan Receipt',
             scheme: scheme,
+            heroTag: kScanReceiptHeroTag,
             onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const AddTransactionScreen(initialScanMode: true)),
+              MaterialPageRoute(
+                builder: (_) => const AddTransactionScreen(
+                  initialScanMode: true,
+                  heroTag: kScanReceiptHeroTag,
+                ),
+              ),
             ),
           ),
         ),
@@ -432,33 +456,38 @@ class _ShortcutButton extends StatelessWidget {
   final String label;
   final ColorScheme scheme;
   final VoidCallback onTap;
+  final String? heroTag;
   const _ShortcutButton({
     required this.icon,
     required this.label,
     required this.scheme,
     required this.onTap,
+    this.heroTag,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: scheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
+    final iconWidget = Icon(icon, color: scheme.primary, size: 22);
+    return TapScale(
+      child: Material(
+        color: scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-          child: Column(
-            children: [
-              Icon(icon, color: scheme.primary, size: 22),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: scheme.onSurface),
-              ),
-            ],
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+            child: Column(
+              children: [
+                heroTag == null ? iconWidget : Hero(tag: heroTag!, child: iconWidget),
+                const SizedBox(height: 8),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: scheme.onSurface),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -470,15 +499,19 @@ class _SectionTitle extends StatelessWidget {
   final String title;
   final ColorScheme scheme;
   final Widget? trailing;
-  const _SectionTitle(this.title, {required this.scheme, this.trailing});
+  final bool showLivePulse;
+  const _SectionTitle(this.title, {required this.scheme, this.trailing, this.showLivePulse = false});
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(
-          child: Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-        ),
+        Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+        if (showLivePulse) ...[
+          const SizedBox(width: 8),
+          _LivePulse(scheme: scheme),
+        ],
+        const Spacer(),
         ?trailing,
       ],
     );
@@ -585,6 +618,301 @@ class _TransactionTile extends StatelessWidget {
             '$sign RM ${transaction.amount.toStringAsFixed(2)}',
             style: TextStyle(color: amountColor, fontWeight: FontWeight.w700),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A slow, continuous "breathing" glow behind the top of the screen —
+/// ambient motion that's always running, not just on first load. Purely
+/// decorative, echoes the login screen's visual language.
+class _AmbientGlow extends StatefulWidget {
+  const _AmbientGlow();
+
+  @override
+  State<_AmbientGlow> createState() => _AmbientGlowState();
+}
+
+class _AmbientGlowState extends State<_AmbientGlow> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 5),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final t = Curves.easeInOut.transform(_controller.value);
+          return Positioned(
+            top: -160 + (t * 20),
+            right: -140,
+            child: Container(
+              width: 340,
+              height: 340,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [color.withValues(alpha: 0.10 + t * 0.06), color.withValues(alpha: 0)],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A subtle light sweep that continuously loops across the filled portion
+/// of the budget progress bar, for a glossy/premium feel.
+class _ShimmerBar extends StatefulWidget {
+  final double progress;
+  final Color color;
+  final Color backgroundColor;
+  const _ShimmerBar({required this.progress, required this.color, required this.backgroundColor});
+
+  @override
+  State<_ShimmerBar> createState() => _ShimmerBarState();
+}
+
+class _ShimmerBarState extends State<_ShimmerBar> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 2),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox(
+        height: 10,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: widget.progress),
+                duration: const Duration(milliseconds: 900),
+                curve: Curves.easeOutCubic,
+                builder: (context, animatedProgress, _) {
+                  return LinearProgressIndicator(
+                    value: animatedProgress,
+                    minHeight: 10,
+                    backgroundColor: widget.backgroundColor,
+                    color: widget.color,
+                  );
+                },
+              ),
+            ),
+            Positioned.fill(
+              child: FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: widget.progress.clamp(0.0, 1.0),
+                child: AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, _) {
+                    return ShaderMask(
+                      blendMode: BlendMode.srcATop,
+                      shaderCallback: (rect) {
+                        final dx = (_controller.value * 2) - 0.5;
+                        return LinearGradient(
+                          colors: [
+                            Colors.white.withValues(alpha: 0),
+                            Colors.white.withValues(alpha: 0.35),
+                            Colors.white.withValues(alpha: 0),
+                          ],
+                          stops: const [0.35, 0.5, 0.65],
+                          begin: Alignment(dx - 0.3, 0),
+                          end: Alignment(dx + 0.3, 0),
+                        ).createShader(rect);
+                      },
+                      child: Container(color: widget.color),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Small pulsing dot + label indicating this data is live (genuinely true —
+/// it's a direct Firestore stream, not a cached snapshot).
+class _LivePulse extends StatefulWidget {
+  final ColorScheme scheme;
+  const _LivePulse({required this.scheme});
+
+  @override
+  State<_LivePulse> createState() => _LivePulseState();
+}
+
+class _LivePulseState extends State<_LivePulse> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final t = Curves.easeInOut.transform(_controller.value);
+            return Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF6EE787).withValues(alpha: 0.5 + t * 0.5),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF6EE787).withValues(alpha: t * 0.5),
+                    blurRadius: 6 * t,
+                    spreadRadius: 1 * t,
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+        const SizedBox(width: 6),
+        Text(
+          'Live',
+          style: TextStyle(
+            color: widget.scheme.onSurfaceVariant,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A single shimmering placeholder box (a muted rounded rectangle with a
+/// looping light sweep), the building block for the skeleton loading state.
+class _SkeletonBox extends StatelessWidget {
+  final double width;
+  final double height;
+  final double borderRadius;
+  const _SkeletonBox({this.width = double.infinity, required this.height, this.borderRadius = 8});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(borderRadius),
+      ),
+    );
+  }
+}
+
+/// Placeholder shapes matching the real Dashboard's layout, shown while
+/// the first Firestore snapshot is still loading — replaces a plain
+/// spinner with something that previews the eventual content shape.
+/// The whole group shimmers together via a single looping sweep.
+class _DashboardSkeleton extends StatefulWidget {
+  final ColorScheme scheme;
+  const _DashboardSkeleton({required this.scheme});
+
+  @override
+  State<_DashboardSkeleton> createState() => _DashboardSkeletonState();
+}
+
+class _DashboardSkeletonState extends State<_DashboardSkeleton> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final dx = (_controller.value * 3) - 1;
+        return ShaderMask(
+          blendMode: BlendMode.srcATop,
+          shaderCallback: (rect) {
+            return LinearGradient(
+              colors: [
+                Colors.white.withValues(alpha: 0),
+                Colors.white.withValues(alpha: 0.10),
+                Colors.white.withValues(alpha: 0),
+              ],
+              stops: const [0.35, 0.5, 0.65],
+              begin: Alignment(dx - 0.4, 0),
+              end: Alignment(dx + 0.4, 0),
+            ).createShader(rect);
+          },
+          child: child,
+        );
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _SkeletonBox(height: 128, borderRadius: 20),
+          const SizedBox(height: 16),
+          Row(
+            children: const [
+              Expanded(child: _SkeletonBox(height: 76, borderRadius: 16)),
+              SizedBox(width: 12),
+              Expanded(child: _SkeletonBox(height: 76, borderRadius: 16)),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Row(
+            children: const [
+              Expanded(child: _SkeletonBox(height: 82, borderRadius: 16)),
+              SizedBox(width: 10),
+              Expanded(child: _SkeletonBox(height: 82, borderRadius: 16)),
+              SizedBox(width: 10),
+              Expanded(child: _SkeletonBox(height: 82, borderRadius: 16)),
+            ],
+          ),
+          const SizedBox(height: 28),
+          const _SkeletonBox(width: 160, height: 20),
+          const SizedBox(height: 12),
+          const _SkeletonBox(height: 56, borderRadius: 16),
         ],
       ),
     );

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../core/hero_icon_avatar.dart';
 import '../finance/add_transaction_screen.dart';
 import '../finance/dashboard_screen.dart';
+
+const kAddTransactionNavHeroTag = 'add-transaction-nav-hero';
 
 /// Persistent bottom navigation (Home / History / + / Ask AI / Groups) per
 /// the CP1 prototype. Only Home (Dashboard) is built so far — the other
@@ -36,18 +39,31 @@ class _MainShellState extends State<MainShell> {
         onDestinationSelected: (i) {
           if (i == 2) {
             Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const AddTransactionScreen()),
+              MaterialPageRoute(
+                builder: (_) => const AddTransactionScreen(heroTag: kAddTransactionNavHeroTag),
+              ),
             );
             return;
           }
           setState(() => _index = i);
         },
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_rounded), label: 'History'),
-          NavigationDestination(icon: Icon(Icons.add_circle_rounded), label: ''),
-          NavigationDestination(icon: Icon(Icons.psychology_alt_rounded), label: 'Ask AI'),
-          NavigationDestination(icon: Icon(Icons.groups_rounded), label: 'Groups'),
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Home'),
+          const NavigationDestination(icon: Icon(Icons.receipt_long_rounded), label: 'History'),
+          NavigationDestination(
+            icon: Hero(
+              tag: kAddTransactionNavHeroTag,
+              child: HeroIconAvatar(
+                icon: Icons.add_rounded,
+                background: scheme.primary,
+                foreground: scheme.onPrimary,
+                size: 38,
+              ),
+            ),
+            label: '',
+          ),
+          const NavigationDestination(icon: Icon(Icons.psychology_alt_rounded), label: 'Ask AI'),
+          const NavigationDestination(icon: Icon(Icons.groups_rounded), label: 'Groups'),
         ],
       ),
     );
