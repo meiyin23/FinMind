@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../finance/add_transaction_screen.dart';
 import '../finance/dashboard_screen.dart';
 
 /// Persistent bottom navigation (Home / History / + / Ask AI / Groups) per
@@ -14,12 +15,6 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
-
-  void _showComingSoon(String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$feature is not available yet.')),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +35,9 @@ class _MainShellState extends State<MainShell> {
         selectedIndex: _index,
         onDestinationSelected: (i) {
           if (i == 2) {
-            _showComingSoon('Add Transaction');
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const AddTransactionScreen()),
+            );
             return;
           }
           setState(() => _index = i);

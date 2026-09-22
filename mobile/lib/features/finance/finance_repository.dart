@@ -77,4 +77,47 @@ class FinanceRepository {
       });
     }
   }
+
+  /// Manual transaction entry (FR-02a). AI category suggestion (FR-02h) and
+  /// OCR scanning (FR-02e/f/g) aren't wired yet — those need the backend's
+  /// OpenAI/Vision integration, which comes once those accounts are set up.
+  ///
+  /// Resolves the current month's budgetID internally (only relevant for
+  /// Expense transactions, per the data dictionary) so callers don't need
+  /// to know about that linkage.
+  Future<void> addManualTransaction({
+    required String merchantName,
+    required double amount,
+    required TransactionType transactionType,
+    String? categoryID,
+    String? note,
+  }) async {
+    String? budgetID;
+    if (transactionType == TransactionType.expense) {
+      final now = DateTime.now();
+      final budgetQuery = await _firestore
+          .collection('budgets')
+          .where('userID', isEqualTo: _uid)
+          .where('budgetMonth', isEqualTo: now.month)
+          .where('budgetYear', isEqualTo: now.year)
+          .limit(1)
+          .get();
+      if (budgetQuery.docs.isNotEmpty) {
+        budgetID = budgetQuery.docs.first.id;
+      }
+    }
+    final transaction = TransactionModel(
+      id: '',
+      userID: _uid,
+      budgetID: budgetID,
+      categoryID: transactionType == TransactionType.expense ? categoryID : null,
+      merchantName: merchantName,
+      amount: amount,
+      transactionType: transactionType,
+      transactionDate: DateTime.now(),
+      entryMethod: EntryMethod.manual,
+      note: note,
+    );
+    await _firestore.collection('transactions').add(transaction.toMap());
+  }
 }

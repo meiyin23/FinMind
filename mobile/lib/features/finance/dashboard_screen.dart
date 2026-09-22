@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../auth/auth_repository.dart';
+import 'add_transaction_screen.dart';
 import 'category.dart';
 import 'finance_repository.dart';
 import 'models.dart';
@@ -398,7 +399,9 @@ class _ShortcutsRow extends StatelessWidget {
             icon: Icons.document_scanner_rounded,
             label: 'Scan Receipt',
             scheme: scheme,
-            onTap: () => _comingSoon(context, 'Scan Receipt'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const AddTransactionScreen(initialScanMode: true)),
+            ),
           ),
         ),
         const SizedBox(width: 10),
