@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../home/home_screen.dart';
+import '../shell/main_shell.dart';
 import 'auth_repository.dart';
 import 'login_screen.dart';
 
-/// Shows LoginScreen or HomeScreen depending on Firebase Auth state.
+/// Shows LoginScreen or MainShell depending on Firebase Auth state.
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
@@ -17,7 +17,7 @@ class AuthGate extends StatelessWidget {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
         if (snapshot.hasData) {
-          return const HomeScreen();
+          return const MainShell();
         }
         return const LoginScreen();
       },

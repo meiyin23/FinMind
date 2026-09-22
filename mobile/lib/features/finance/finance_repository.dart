@@ -1,0 +1,80 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import 'models.dart';
+
+/// Direct Firestore access for reads (per the CP2 plan's architecture note:
+/// "reads that require no processing go directly to Firebase" — no AI or
+/// recompute logic is involved in displaying the dashboard). Only the
+/// backend Finance Agent endpoints (not yet built) handle transaction
+/// writes that need AI categorization or OCR.
+class FinanceRepository {
+  final FirebaseFirestore _firestore;
+  final String _uid;
+
+  FinanceRepository({FirebaseFirestore? firestore, String? uid})
+      : _firestore = firestore ?? FirebaseFirestore.instance,
+        _uid = uid ?? FirebaseAuth.instance.currentUser!.uid;
+
+  /// The current month's budget document, or null if the user hasn't set
+  /// one yet (FR-04a).
+  Stream<BudgetModel?> currentMonthBudget() {
+    final now = DateTime.now();
+    return _firestore
+        .collection('budgets')
+        .where('userID', isEqualTo: _uid)
+        .where('budgetMonth', isEqualTo: now.month)
+        .where('budgetYear', isEqualTo: now.year)
+        .limit(1)
+        .snapshots()
+        .map((snap) => snap.docs.isEmpty ? null : BudgetModel.fromDoc(snap.docs.first));
+  }
+
+  /// All of this month's transactions, newest first. Spent/income/net cash
+  /// flow and the category breakdown are computed client-side from this
+  /// stream rather than trusting a stored aggregate, since nothing has
+  /// written to Budget.spentAmount yet (the Finance Agent write endpoints
+  /// come later in the CP2 plan).
+  Stream<List<TransactionModel>> currentMonthTransactions() {
+    final now = DateTime.now();
+    final startOfMonth = DateTime(now.year, now.month, 1);
+    final startOfNextMonth = DateTime(now.year, now.month + 1, 1);
+    return _firestore
+        .collection('transactions')
+        .where('userID', isEqualTo: _uid)
+        .where('transactionDate', isGreaterThanOrEqualTo: Timestamp.fromDate(startOfMonth))
+        .where('transactionDate', isLessThan: Timestamp.fromDate(startOfNextMonth))
+        .orderBy('transactionDate', descending: true)
+        .snapshots()
+        .map((snap) => snap.docs.map(TransactionModel.fromDoc).toList());
+  }
+
+  /// Creates or updates the current month's budget limit (FR-04a).
+  Future<void> setMonthlyBudgetLimit(double limit) async {
+    final now = DateTime.now();
+    final existing = await _firestore
+        .collection('budgets')
+        .where('userID', isEqualTo: _uid)
+        .where('budgetMonth', isEqualTo: now.month)
+        .where('budgetYear', isEqualTo: now.year)
+        .limit(1)
+        .get();
+    if (existing.docs.isNotEmpty) {
+      await existing.docs.first.reference.update({
+        'budgetLimit': limit,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } else {
+      await _firestore.collection('budgets').add({
+        'userID': _uid,
+        'budgetMonth': now.month,
+        'budgetYear': now.year,
+        'budgetLimit': limit,
+        'spentAmount': 0,
+        'remainingAmount': limit,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+  }
+}

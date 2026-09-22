@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/segmented_toggle.dart';
 import 'auth_repository.dart';
 
 /// FR-01a/b/c: register a new account / log in / reset password, all via
@@ -114,8 +115,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 12),
                       _BrandHeader(scheme: scheme, textTheme: textTheme),
                       const SizedBox(height: 40),
-                      _AuthModeToggle(
-                        isSignUp: _isSignUp,
+                      SegmentedToggle(
+                        leftLabel: 'Log In',
+                        rightLabel: 'Sign Up',
+                        isRightSelected: _isSignUp,
                         onChanged: (value) => setState(() {
                           _isSignUp = value;
                           _errorMessage = null;
@@ -297,94 +300,6 @@ class _BrandHeader extends StatelessWidget {
   }
 }
 
-class _AuthModeToggle extends StatelessWidget {
-  final bool isSignUp;
-  final ValueChanged<bool> onChanged;
-  const _AuthModeToggle({required this.isSignUp, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      height: 52,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final segmentWidth = constraints.maxWidth / 2;
-          return Stack(
-            children: [
-              AnimatedAlign(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOut,
-                alignment: isSignUp ? Alignment.centerRight : Alignment.centerLeft,
-                child: Container(
-                  width: segmentWidth,
-                  decoration: BoxDecoration(
-                    color: scheme.inverseSurface,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  _ToggleLabel(
-                    label: 'Log In',
-                    selected: !isSignUp,
-                    onTap: () => onChanged(false),
-                    scheme: scheme,
-                  ),
-                  _ToggleLabel(
-                    label: 'Sign Up',
-                    selected: isSignUp,
-                    onTap: () => onChanged(true),
-                    scheme: scheme,
-                  ),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _ToggleLabel extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final ColorScheme scheme;
-  const _ToggleLabel({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    required this.scheme,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Center(
-          child: AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 220),
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: selected ? scheme.onInverseSurface : scheme.onSurfaceVariant,
-            ),
-            child: Text(label),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class _TermsCheckbox extends StatelessWidget {
   final bool value;
