@@ -419,6 +419,7 @@ class _ShortcutsRow extends StatelessWidget {
             icon: Icons.document_scanner_rounded,
             label: 'Scan Receipt',
             scheme: scheme,
+            gradientColors: const [Color(0xFF2C2318), Color(0xFF221B14)],
             heroTag: kScanReceiptHeroTag,
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(
@@ -436,6 +437,7 @@ class _ShortcutsRow extends StatelessWidget {
             icon: Icons.psychology_alt_rounded,
             label: 'Ask FinMind',
             scheme: scheme,
+            gradientColors: const [Color(0xFF17232C), Color(0xFF141E24)],
             onTap: () => _comingSoon(context, 'Ask FinMind'),
           ),
         ),
@@ -445,6 +447,7 @@ class _ShortcutsRow extends StatelessWidget {
             icon: Icons.call_split_rounded,
             label: 'Split Bill',
             scheme: scheme,
+            gradientColors: const [Color(0xFF241A2C), Color(0xFF1C1522)],
             onTap: () => _comingSoon(context, 'Split Bill'),
           ),
         ),
@@ -458,12 +461,14 @@ class _ShortcutButton extends StatelessWidget {
   final String label;
   final ColorScheme scheme;
   final VoidCallback onTap;
+  final List<Color> gradientColors;
   final String? heroTag;
   const _ShortcutButton({
     required this.icon,
     required this.label,
     required this.scheme,
     required this.onTap,
+    required this.gradientColors,
     this.heroTag,
   });
 
@@ -472,23 +477,32 @@ class _ShortcutButton extends StatelessWidget {
     final iconWidget = Icon(icon, color: scheme.primary, size: 22);
     return TapScale(
       child: Material(
-        color: scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-            child: Column(
-              children: [
-                heroTag == null ? iconWidget : Hero(tag: heroTag!, child: iconWidget),
-                const SizedBox(height: 8),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: scheme.onSurface),
-                ),
-              ],
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: gradientColors,
+            ),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+              child: Column(
+                children: [
+                  heroTag == null ? iconWidget : Hero(tag: heroTag!, child: iconWidget),
+                  const SizedBox(height: 8),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: scheme.onSurface),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

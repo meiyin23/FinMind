@@ -125,16 +125,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 leftLabel: 'Manual',
                 rightLabel: 'Scan Receipt',
                 isRightSelected: _isScanMode,
+                selectedColor: scheme.primary,
+                selectedTextColor: scheme.onPrimary,
                 onChanged: (v) => setState(() => _isScanMode = v),
               ),
               const SizedBox(height: 20),
               if (_isScanMode)
                 _ScanReceiptPanel(scheme: scheme, onScan: _pickReceiptImage)
               else ...[
-                SegmentedToggle(
-                  leftLabel: 'Expense',
-                  rightLabel: 'Income',
-                  isRightSelected: _isIncome,
+                _DebitCreditSelector(
+                  isIncome: _isIncome,
+                  scheme: scheme,
                   onChanged: (v) => setState(() {
                     _isIncome = v;
                     _selectedCategory = null;
@@ -212,6 +213,114 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 ),
               ],
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DebitCreditSelector extends StatelessWidget {
+  final bool isIncome;
+  final ColorScheme scheme;
+  final ValueChanged<bool> onChanged;
+  const _DebitCreditSelector({required this.isIncome, required this.scheme, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _DirectionCard(
+            title: 'DEBIT',
+            subtitle: 'Money out · Expense',
+            icon: Icons.arrow_downward_rounded,
+            iconColor: const Color(0xFFE0805C),
+            selected: !isIncome,
+            selectedGradient: const LinearGradient(
+              colors: [Color(0xFF4A2420), Color(0xFF6B342C)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            scheme: scheme,
+            onTap: () => onChanged(false),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _DirectionCard(
+            title: 'CREDIT',
+            subtitle: 'Money in · Income',
+            icon: Icons.arrow_upward_rounded,
+            iconColor: scheme.primary,
+            selected: isIncome,
+            selectedGradient: const LinearGradient(
+              colors: [Color(0xFF1F4A2E), Color(0xFF3FAA6B)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            scheme: scheme,
+            onTap: () => onChanged(true),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DirectionCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color iconColor;
+  final bool selected;
+  final Gradient selectedGradient;
+  final ColorScheme scheme;
+  final VoidCallback onTap;
+  const _DirectionCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.iconColor,
+    required this.selected,
+    required this.selectedGradient,
+    required this.scheme,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TapScale(
+      child: Material(
+        color: selected ? null : scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: selected ? selectedGradient : null,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+              child: Column(
+                children: [
+                  Icon(icon, color: iconColor, size: 22),
+                  const SizedBox(height: 8),
+                  Text(
+                    title,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, letterSpacing: 0.5),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

@@ -1,12 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Central theme definition so light/dark mode stay consistent everywhere,
-/// rather than each screen picking its own colors. The dark scheme's exact
-/// colors are hand-picked to match the CP1 prototype reference (Fig 3.33)
-/// rather than derived from a single seed, since that reference uses a
-/// deliberately narrow, specific palette (mint-green buttons with black
-/// text, near-black surfaces, a light "inverse" pill for the selected tab).
 class AppTheme {
   static const seed = Color(0xFF16A34A);
 

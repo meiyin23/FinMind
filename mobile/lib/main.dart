@@ -12,12 +12,6 @@ Future<void> main() async {
   runApp(const MainApp());
 }
 
-/// Flutter's default ScrollBehavior only treats touch/stylus input as a
-/// drag-to-scroll gesture, not mouse. On a real device that's irrelevant,
-/// but a Mac's mouse driving the iOS Simulator can be reported to Flutter
-/// as PointerDeviceKind.mouse, which silently disables scrolling via
-/// click-and-drag. Adding mouse here only adds capability — it never
-/// removes real touch support.
 class AppScrollBehavior extends MaterialScrollBehavior {
   @override
   Set<PointerDeviceKind> get dragDevices => {
