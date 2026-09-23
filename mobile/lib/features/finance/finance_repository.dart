@@ -49,6 +49,16 @@ class FinanceRepository {
         .map((snap) => snap.docs.map(TransactionModel.fromDoc).toList());
   }
 
+  Stream<List<TransactionModel>> transactionsFrom(DateTime start) {
+    return _firestore
+        .collection('transactions')
+        .where('userID', isEqualTo: _uid)
+        .where('transactionDate', isGreaterThanOrEqualTo: Timestamp.fromDate(start))
+        .orderBy('transactionDate', descending: true)
+        .snapshots()
+        .map((snap) => snap.docs.map(TransactionModel.fromDoc).toList());
+  }
+
   /// Creates or updates the current month's budget limit (FR-04a).
   Future<void> setMonthlyBudgetLimit(double limit) async {
     final now = DateTime.now();

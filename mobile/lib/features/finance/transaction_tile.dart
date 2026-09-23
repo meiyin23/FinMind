@@ -1,0 +1,54 @@
+import 'package:flutter/material.dart';
+
+import 'category.dart';
+import 'models.dart';
+
+class TransactionTile extends StatelessWidget {
+  final TransactionModel transaction;
+  final ColorScheme scheme;
+  const TransactionTile({super.key, required this.transaction, required this.scheme});
+
+  @override
+  Widget build(BuildContext context) {
+    final isExpense = transaction.transactionType == TransactionType.expense;
+    final category = ExpenseCategory.fromId(transaction.categoryID);
+    final amountColor = isExpense ? scheme.error : const Color(0xFF6EE787);
+    final sign = isExpense ? '-' : '+';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 20,
+            backgroundColor: isExpense
+                ? category.color.withValues(alpha: 0.18)
+                : const Color(0xFF6EE787).withValues(alpha: 0.18),
+            child: Icon(
+              isExpense ? category.icon : Icons.arrow_upward_rounded,
+              size: 18,
+              color: isExpense ? category.color : const Color(0xFF6EE787),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(transaction.merchantName, style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(
+                  isExpense ? category.label : 'Income',
+                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            '$sign RM ${transaction.amount.toStringAsFixed(2)}',
+            style: TextStyle(color: amountColor, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+  }
+}

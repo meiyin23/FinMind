@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/hero_icon_avatar.dart';
 import '../finance/add_transaction_screen.dart';
 import '../finance/dashboard_screen.dart';
+import '../finance/history_screen.dart';
 
 const kAddTransactionNavHeroTag = 'add-transaction-nav-hero';
 
@@ -27,8 +28,8 @@ class _MainShellState extends State<MainShell> {
       body: IndexedStack(
         index: _index,
         children: [
-          const DashboardScreen(),
-          _PlaceholderTab(title: 'Transaction History', scheme: scheme),
+          DashboardScreen(onSeeAllTransactions: () => setState(() => _index = 1)),
+          const TransactionHistoryScreen(),
           const SizedBox.shrink(), // "+" has no page of its own
           _PlaceholderTab(title: 'Spending Forecast', scheme: scheme),
           _PlaceholderTab(title: 'Group Pool', scheme: scheme),

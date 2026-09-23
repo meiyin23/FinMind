@@ -9,6 +9,7 @@ import 'add_transaction_screen.dart';
 import 'category.dart';
 import 'finance_repository.dart';
 import 'models.dart';
+import 'transaction_tile.dart';
 
 /// Base delay + stagger step for the entrance animation of each Dashboard
 /// section, so the cascade reads top-to-bottom rather than all sections
@@ -30,7 +31,8 @@ extension _Reveal on Widget {
 /// aggregate to trust yet, since the Finance Agent's transaction-write
 /// endpoints (which would maintain Budget.spentAmount) aren't built.
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key});
+  final VoidCallback? onSeeAllTransactions;
+  const DashboardScreen({super.key, this.onSeeAllTransactions});
 
   @override
   Widget build(BuildContext context) {
@@ -106,7 +108,7 @@ class DashboardScreen extends StatelessWidget {
                           showLivePulse: true,
                           trailing: transactions.isEmpty
                               ? null
-                              : TextButton(onPressed: () {}, child: const Text('See all')),
+                              : TextButton(onPressed: onSeeAllTransactions, child: const Text('See all')),
                         ),
                         const SizedBox(height: 8),
                         if (transactions.isEmpty)
@@ -130,7 +132,7 @@ class DashboardScreen extends StatelessWidget {
   List<Widget> _buildTransactionTiles(List<TransactionModel> items, ColorScheme scheme, int baseStep) {
     return [
       for (final (i, t) in items.indexed)
-        _TransactionTile(transaction: t, scheme: scheme).revealed(baseStep + i),
+        TransactionTile(transaction: t, scheme: scheme).revealed(baseStep + i),
     ];
   }
 }
@@ -568,56 +570,6 @@ class _EmptyTransactions extends StatelessWidget {
           Icon(Icons.inbox_rounded, color: scheme.onSurfaceVariant, size: 28),
           const SizedBox(height: 8),
           Text('No transactions yet this month', style: TextStyle(color: scheme.onSurfaceVariant)),
-        ],
-      ),
-    );
-  }
-}
-
-class _TransactionTile extends StatelessWidget {
-  final TransactionModel transaction;
-  final ColorScheme scheme;
-  const _TransactionTile({required this.transaction, required this.scheme});
-
-  @override
-  Widget build(BuildContext context) {
-    final isExpense = transaction.transactionType == TransactionType.expense;
-    final category = ExpenseCategory.fromId(transaction.categoryID);
-    final amountColor = isExpense ? scheme.error : const Color(0xFF6EE787);
-    final sign = isExpense ? '-' : '+';
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: isExpense
-                ? category.color.withValues(alpha: 0.18)
-                : const Color(0xFF6EE787).withValues(alpha: 0.18),
-            child: Icon(
-              isExpense ? category.icon : Icons.arrow_downward_rounded,
-              size: 18,
-              color: isExpense ? category.color : const Color(0xFF6EE787),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(transaction.merchantName, style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(
-                  isExpense ? category.label : 'Income',
-                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          Text(
-            '$sign RM ${transaction.amount.toStringAsFixed(2)}',
-            style: TextStyle(color: amountColor, fontWeight: FontWeight.w700),
-          ),
         ],
       ),
     );
