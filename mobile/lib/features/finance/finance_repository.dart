@@ -125,4 +125,8 @@ class FinanceRepository {
     );
     await _firestore.collection('transactions').add(transaction.toMap());
   }
+
+  Future<void> deleteTransaction(String transactionId) {
+    return _firestore.collection('transactions').doc(transactionId).delete();
+  }
 }

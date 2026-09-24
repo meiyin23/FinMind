@@ -66,6 +66,27 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     return t.transactionType == TransactionType.expense && t.categoryID == _categoryFilterId;
   }
 
+  Future<bool> _confirmDelete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete transaction?'),
+        content: const Text("This can't be undone."),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text('Delete', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -199,7 +220,18 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                         child: Column(
                           children: [
                             for (final (i, t) in entry.value.indexed) ...[
-                              _HistoryTile(transaction: t, scheme: scheme),
+                              Dismissible(
+                                key: ValueKey(t.id),
+                                direction: DismissDirection.endToStart,
+                                confirmDismiss: (_) => _confirmDelete(),
+                                onDismissed: (_) => FinanceRepository().deleteTransaction(t.id),
+                                background: Container(
+                                  alignment: Alignment.centerRight,
+                                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                                  child: Icon(Icons.delete_rounded, color: scheme.error),
+                                ),
+                                child: _HistoryTile(transaction: t, scheme: scheme),
+                              ),
                               if (i != entry.value.length - 1)
                                 Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.3)),
                             ],
