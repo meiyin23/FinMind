@@ -59,11 +59,26 @@ class TransactionHistoryScreen extends StatefulWidget {
 class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   _TimeRange _range = _TimeRange.all;
   String? _categoryFilterId;
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   bool _matchesCategory(TransactionModel t) {
     if (_categoryFilterId == null) return true;
     if (_categoryFilterId == 'income') return t.transactionType == TransactionType.income;
     return t.transactionType == TransactionType.expense && t.categoryID == _categoryFilterId;
+  }
+
+  bool _matchesSearch(TransactionModel t) {
+    if (_searchQuery.isEmpty) return true;
+    final query = _searchQuery.toLowerCase();
+    return t.merchantName.toLowerCase().contains(query) ||
+        (t.note?.toLowerCase().contains(query) ?? false);
   }
 
   Future<bool> _confirmDelete() async {
@@ -96,7 +111,33 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                style: const TextStyle(fontSize: 14),
+                decoration: InputDecoration(
+                  hintText: 'Search merchant or note (e.g. "card")',
+                  hintStyle: const TextStyle(fontSize: 13),
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  prefixIconConstraints: const BoxConstraints(minWidth: 34),
+                  suffixIcon: _searchQuery.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () => setState(() {
+                            _searchController.clear();
+                            _searchQuery = '';
+                          }),
+                        ),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
             SizedBox(
               height: 44,
               child: ListView(
@@ -162,7 +203,10 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                   if (!snapshot.hasData) {
                     return const Center(child: CircularProgressIndicator());
                   }
-                  final transactions = snapshot.data!.where(_matchesCategory).toList();
+                  final transactions = snapshot.data!
+                      .where(_matchesCategory)
+                      .where(_matchesSearch)
+                      .toList();
                   if (transactions.isEmpty) {
                     return Center(
                       child: Column(
@@ -170,7 +214,12 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                         children: [
                           Icon(Icons.inbox_rounded, color: scheme.onSurfaceVariant, size: 28),
                           const SizedBox(height: 8),
-                          Text('No transactions in this range', style: TextStyle(color: scheme.onSurfaceVariant)),
+                          Text(
+                            _searchQuery.isEmpty
+                                ? 'No transactions in this range'
+                                : 'No matches for "$_searchQuery"',
+                            style: TextStyle(color: scheme.onSurfaceVariant),
+                          ),
                         ],
                       ),
                     );
@@ -183,9 +232,17 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                     groups.putIfAbsent(day, () => []).add(t);
                   }
 
-                  return ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-                    children: groups.entries.expand((entry) sync* {
+                  return Column(
+                    children: [
+                      if (_searchQuery.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                          child: _SearchSummaryBar(transactions: transactions, scheme: scheme),
+                        ),
+                      Expanded(
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                          children: groups.entries.expand((entry) sync* {
                       yield Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: Text.rich(
@@ -240,12 +297,63 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                       );
                       yield const SizedBox(height: 20);
                     }).toList(),
+                        ),
+                      ),
+                    ],
                   );
                 },
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SearchSummaryBar extends StatelessWidget {
+  final List<TransactionModel> transactions;
+  final ColorScheme scheme;
+  const _SearchSummaryBar({required this.transactions, required this.scheme});
+
+  @override
+  Widget build(BuildContext context) {
+    final spent = transactions
+        .where((t) => t.transactionType == TransactionType.expense)
+        .fold<double>(0, (sum, t) => sum + t.amount);
+    final income = transactions
+        .where((t) => t.transactionType == TransactionType.income)
+        .fold<double>(0, (sum, t) => sum + t.amount);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.query_stats_rounded, size: 18, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${transactions.length} match${transactions.length == 1 ? '' : 'es'}',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+            ),
+          ),
+          if (spent > 0)
+            Text(
+              '- RM ${spent.toStringAsFixed(2)}',
+              style: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w700),
+            ),
+          if (spent > 0 && income > 0) const SizedBox(width: 10),
+          if (income > 0)
+            Text(
+              '+ RM ${income.toStringAsFixed(2)}',
+              style: const TextStyle(color: Color(0xFF6EE787), fontWeight: FontWeight.w700),
+            ),
+        ],
       ),
     );
   }
