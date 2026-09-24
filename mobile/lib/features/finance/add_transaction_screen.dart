@@ -1,6 +1,8 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/api_client.dart';
 import '../../core/hero_icon_avatar.dart';
 import '../../core/segmented_toggle.dart';
 import '../../core/tap_scale.dart';
@@ -8,13 +10,6 @@ import 'category.dart';
 import 'finance_repository.dart';
 import 'models.dart';
 
-/// Add Transaction (CP1 §3.6.11.2, Fig 3.34-3.35). Manual entry is fully
-/// wired (FR-02a). Scan Receipt's UI is built to the same shape as the
-/// prototype, but the actual OCR/AI pipeline (FR-02e/f/g) isn't connected
-/// yet — it needs the backend's Google Cloud Vision + OpenAI integration,
-/// which comes once those accounts are set up. Tapping "Scan Receipt"
-/// currently shows a "not available yet" message rather than pretending to
-/// process the image.
 class AddTransactionScreen extends StatefulWidget {
   final bool initialScanMode;
   final String? heroTag;
@@ -32,6 +27,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   final _noteController = TextEditingController();
   ExpenseCategory? _selectedCategory;
   bool _isSaving = false;
+  bool _isScanning = false;
+  bool _isFromScan = false;
+  DateTime _selectedDate = DateTime.now();
   String? _errorMessage;
 
   @override
@@ -42,14 +40,93 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     super.dispose();
   }
 
+  Future<ImageSource?> _chooseImageSource() {
+    return showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt_rounded),
+              title: const Text('Take Photo'),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_rounded),
+              title: const Text('Choose from Gallery'),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _pickReceiptImage() async {
+    final source = await _chooseImageSource();
+    if (source == null) return;
+    if (!mounted) return;
+
     final picker = ImagePicker();
-    final image = await picker.pickImage(source: ImageSource.camera);
+    final image = await picker.pickImage(source: source);
     if (image == null) return;
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Receipt scanning is not available yet.')),
+
+    setState(() => _isScanning = true);
+    try {
+      final idToken = await FirebaseAuth.instance.currentUser!.getIdToken();
+      final bytes = await image.readAsBytes();
+      final draft = await ApiClient().postFile(
+        '/transactions/scan',
+        idToken: idToken!,
+        fileBytes: bytes,
+        filename: image.name,
+      );
+
+      _merchantController.text = (draft['merchant_name'] as String?) ?? '';
+      final amount = draft['amount'];
+      _amountController.text = amount == null ? '' : (amount as num).toStringAsFixed(2);
+      _selectedCategory = ExpenseCategory.fromId(draft['category'] as String?);
+      final parsedDate = DateTime.tryParse(draft['transaction_date'] as String? ?? '');
+
+      if (!mounted) return;
+      setState(() {
+        _isScanMode = false;
+        _isFromScan = true;
+        if (parsedDate != null) _selectedDate = parsedDate;
+      });
+
+      if (draft['used_fallback'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('AI unavailable — please double-check the extracted details.')),
+        );
+      }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.statusCode == 422
+              ? 'Could not read the receipt. Please enter it manually.'
+              : 'Scan failed: ${e.statusCode}'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Scan failed: $e')));
+    } finally {
+      if (mounted) setState(() => _isScanning = false);
+    }
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
     );
+    if (picked != null) setState(() => _selectedDate = picked);
   }
 
   Future<void> _save() async {
@@ -76,6 +153,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         transactionType: _isIncome ? TransactionType.income : TransactionType.expense,
         categoryID: _isIncome ? null : _selectedCategory?.id,
         note: _noteController.text.trim().isEmpty ? null : _noteController.text.trim(),
+        entryMethod: _isFromScan ? EntryMethod.ocr : EntryMethod.manual,
+        transactionDate: _selectedDate,
       );
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -131,7 +210,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               ),
               const SizedBox(height: 20),
               if (_isScanMode)
-                _ScanReceiptPanel(scheme: scheme, onScan: _pickReceiptImage)
+                _ScanReceiptPanel(scheme: scheme, isScanning: _isScanning, onScan: _pickReceiptImage)
               else ...[
                 _DebitCreditSelector(
                   isIncome: _isIncome,
@@ -154,6 +233,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   decoration: InputDecoration(
                     labelText: _isIncome ? 'Source' : 'Merchant',
                     hintText: _isIncome ? 'e.g. Salary, Freelance' : 'e.g. Grab, Watsons',
+                  ),
+                ),
+                const SizedBox(height: 20),
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _pickDate,
+                  child: InputDecorator(
+                    decoration: const InputDecoration(labelText: 'Date'),
+                    child: Text(
+                      '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}',
+                    ),
                   ),
                 ),
                 if (_isIncome) ...[
@@ -330,8 +420,9 @@ class _DirectionCard extends StatelessWidget {
 
 class _ScanReceiptPanel extends StatelessWidget {
   final ColorScheme scheme;
+  final bool isScanning;
   final VoidCallback onScan;
-  const _ScanReceiptPanel({required this.scheme, required this.onScan});
+  const _ScanReceiptPanel({required this.scheme, required this.isScanning, required this.onScan});
 
   @override
   Widget build(BuildContext context) {
@@ -352,9 +443,15 @@ class _ScanReceiptPanel extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         FilledButton.icon(
-          onPressed: onScan,
-          icon: const Icon(Icons.camera_alt_rounded),
-          label: const Text('Scan Receipt'),
+          onPressed: isScanning ? null : onScan,
+          icon: isScanning
+              ? SizedBox(
+                  height: 18,
+                  width: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2.2, color: scheme.onPrimary),
+                )
+              : const Icon(Icons.camera_alt_rounded),
+          label: Text(isScanning ? 'Scanning...' : 'Scan Receipt'),
         ),
         const SizedBox(height: 12),
         Text(

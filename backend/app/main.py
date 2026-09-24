@@ -1,8 +1,10 @@
 from fastapi import Depends, FastAPI
 
 from app.core.firebase import verify_token
+from app.routers import finance
 
 app = FastAPI(title="FinMind API")
+app.include_router(finance.router)
 
 
 @app.get("/health")
