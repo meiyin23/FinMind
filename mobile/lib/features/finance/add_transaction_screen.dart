@@ -22,9 +22,11 @@ class AddTransactionScreen extends StatefulWidget {
 class _AddTransactionScreenState extends State<AddTransactionScreen> {
   late bool _isScanMode = widget.initialScanMode;
   bool _isIncome = false;
+  String? _selectedIncomeSource;
   final _amountController = TextEditingController();
   final _merchantController = TextEditingController();
   final _noteController = TextEditingController();
+  final _reimbursableController = TextEditingController();
   ExpenseCategory? _selectedCategory;
   bool _isSaving = false;
   bool _isScanning = false;
@@ -37,6 +39,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     _amountController.dispose();
     _merchantController.dispose();
     _noteController.dispose();
+    _reimbursableController.dispose();
     super.dispose();
   }
 
@@ -144,6 +147,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       setState(() => _errorMessage = 'Select a category.');
       return;
     }
+    final reimbursable = double.tryParse(_reimbursableController.text.trim()) ?? 0;
+    if (!_isIncome && reimbursable > amount) {
+      setState(() => _errorMessage = "Amount owed back can't be more than the total.");
+      return;
+    }
 
     setState(() => _isSaving = true);
     try {
@@ -155,6 +163,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         note: _noteController.text.trim().isEmpty ? null : _noteController.text.trim(),
         entryMethod: _isFromScan ? EntryMethod.ocr : EntryMethod.manual,
         transactionDate: _selectedDate,
+        reimbursableAmount: _isIncome ? 0 : reimbursable,
       );
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -169,37 +178,38 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(toolbarHeight: 40),
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            if (widget.heroTag != null)
+              Hero(
+                tag: widget.heroTag!,
+                child: HeroIconAvatar(
+                  icon: Icons.receipt_long_rounded,
+                  background: scheme.primary,
+                  foreground: scheme.onPrimary,
+                  size: 36,
+                ),
+              )
+            else
+              HeroIconAvatar(
+                icon: Icons.receipt_long_rounded,
+                background: scheme.primary,
+                foreground: scheme.onPrimary,
+                size: 36,
+              ),
+            const SizedBox(width: 12),
+            Text('Add Transaction', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+          ],
+        ),
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  if (widget.heroTag != null)
-                    Hero(
-                      tag: widget.heroTag!,
-                      child: HeroIconAvatar(
-                        icon: Icons.receipt_long_rounded,
-                        background: scheme.primary,
-                        foreground: scheme.onPrimary,
-                        size: 44,
-                      ),
-                    )
-                  else
-                    HeroIconAvatar(
-                      icon: Icons.receipt_long_rounded,
-                      background: scheme.primary,
-                      foreground: scheme.onPrimary,
-                      size: 44,
-                    ),
-                  const SizedBox(width: 14),
-                  Text('Add Transaction', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-                ],
-              ),
-              const SizedBox(height: 20),
               SegmentedToggle(
                 leftLabel: 'Manual',
                 rightLabel: 'Scan Receipt',
@@ -212,7 +222,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               if (_isScanMode)
                 _ScanReceiptPanel(scheme: scheme, isScanning: _isScanning, onScan: _pickReceiptImage)
               else ...[
-                _DebitCreditSelector(
+                _ExpenseIncomeSelector(
                   isIncome: _isIncome,
                   scheme: scheme,
                   onChanged: (v) => setState(() {
@@ -252,10 +262,15 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                     spacing: 8,
                     runSpacing: 8,
                     children: incomeSourceSuggestions.map((s) {
+                      final selected = _selectedIncomeSource == s;
                       return TapScale(
-                        child: ActionChip(
+                        child: ChoiceChip(
                           label: Text(s),
-                          onPressed: () => _merchantController.text = s,
+                          selected: selected,
+                          onSelected: (_) => setState(() {
+                            _selectedIncomeSource = s;
+                            _merchantController.text = s;
+                          }),
                         ),
                       );
                     }).toList(),
@@ -279,6 +294,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                         ),
                       );
                     }).toList(),
+                  ),
+                ],
+                if (!_isIncome) ...[
+                  const SizedBox(height: 20),
+                  TextField(
+                    controller: _reimbursableController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Amount others owe you back (optional)',
+                      hintText: 'e.g. paid for a group dinner, split 3 ways',
+                    ),
                   ),
                 ],
                 const SizedBox(height: 20),
@@ -310,11 +336,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   }
 }
 
-class _DebitCreditSelector extends StatelessWidget {
+class _ExpenseIncomeSelector extends StatelessWidget {
   final bool isIncome;
   final ColorScheme scheme;
   final ValueChanged<bool> onChanged;
-  const _DebitCreditSelector({required this.isIncome, required this.scheme, required this.onChanged});
+  const _ExpenseIncomeSelector({required this.isIncome, required this.scheme, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
@@ -322,8 +348,8 @@ class _DebitCreditSelector extends StatelessWidget {
       children: [
         Expanded(
           child: _DirectionCard(
-            title: 'DEBIT',
-            subtitle: 'Money out · Expense',
+            title: 'EXPENSE',
+            subtitle: 'Money out',
             icon: Icons.arrow_downward_rounded,
             iconColor: const Color(0xFFE0805C),
             selected: !isIncome,
@@ -339,8 +365,8 @@ class _DebitCreditSelector extends StatelessWidget {
         const SizedBox(width: 12),
         Expanded(
           child: _DirectionCard(
-            title: 'CREDIT',
-            subtitle: 'Money in · Income',
+            title: 'INCOME',
+            subtitle: 'Money in',
             icon: Icons.arrow_upward_rounded,
             iconColor: scheme.primary,
             selected: isIncome,
@@ -380,6 +406,8 @@ class _DirectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final needsLightText = selected && !isDark;
     return TapScale(
       child: Material(
         color: selected ? null : scheme.surfaceContainerHighest,
@@ -400,13 +428,18 @@ class _DirectionCard extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     title,
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, letterSpacing: 0.5),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      letterSpacing: 0.5,
+                      color: needsLightText ? Colors.white : null,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11),
+                    style: TextStyle(color: needsLightText ? Colors.white70 : scheme.onSurfaceVariant, fontSize: 11),
                   ),
                 ],
               ),

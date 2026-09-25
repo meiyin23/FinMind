@@ -96,6 +96,7 @@ class FinanceRepository {
     String? note,
     EntryMethod entryMethod = EntryMethod.manual,
     DateTime? transactionDate,
+    double reimbursableAmount = 0,
   }) async {
     final date = transactionDate ?? DateTime.now();
     String? budgetID;
@@ -122,6 +123,7 @@ class FinanceRepository {
       transactionDate: date,
       entryMethod: entryMethod,
       note: note,
+      reimbursableAmount: transactionType == TransactionType.expense ? reimbursableAmount : 0,
     );
     await _firestore.collection('transactions').add(transaction.toMap());
   }

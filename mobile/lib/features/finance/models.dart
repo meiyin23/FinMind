@@ -17,6 +17,9 @@ class TransactionModel {
   final DateTime transactionDate;
   final EntryMethod entryMethod;
   final String? note;
+  final double reimbursableAmount;
+
+  double get netAmount => amount - reimbursableAmount;
 
   TransactionModel({
     required this.id,
@@ -29,6 +32,7 @@ class TransactionModel {
     required this.transactionDate,
     required this.entryMethod,
     this.note,
+    this.reimbursableAmount = 0,
   });
 
   factory TransactionModel.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -46,6 +50,7 @@ class TransactionModel {
       transactionDate: (d['transactionDate'] as Timestamp).toDate(),
       entryMethod: (d['entryMethod'] == 'OCR') ? EntryMethod.ocr : EntryMethod.manual,
       note: d['note'] as String?,
+      reimbursableAmount: (d['reimbursableAmount'] as num?)?.toDouble() ?? 0,
     );
   }
 
@@ -60,6 +65,7 @@ class TransactionModel {
       'transactionDate': Timestamp.fromDate(transactionDate),
       'entryMethod': entryMethod == EntryMethod.ocr ? 'OCR' : 'Manual',
       'note': note,
+      'reimbursableAmount': reimbursableAmount,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     };

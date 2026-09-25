@@ -105,6 +105,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Transaction History')),
@@ -167,17 +168,19 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                     label: 'All',
                     selected: _categoryFilterId == null,
                     scheme: scheme,
-                    selectedColor: Colors.white,
+                    selectedColor: isDark ? Colors.white : Colors.black,
+                    selectedTextColor: isDark ? Colors.black : Colors.white,
                     onTap: () => setState(() => _categoryFilterId = null),
                   ),
                   const SizedBox(width: 8),
                   _FilterChip(
                     label: 'Income',
                     icon: Icons.arrow_upward_rounded,
-                    iconColor: const Color(0xFF6EE787),
+                    iconColor: scheme.primary,
                     selected: _categoryFilterId == 'income',
                     scheme: scheme,
-                    selectedColor: Colors.white,
+                    selectedColor: isDark ? Colors.white : Colors.black,
+                    selectedTextColor: isDark ? Colors.black : Colors.white,
                     onTap: () => setState(() => _categoryFilterId = 'income'),
                   ),
                   for (final c in ExpenseCategory.values) ...[
@@ -188,7 +191,8 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                       iconColor: c.color,
                       selected: _categoryFilterId == c.id,
                       scheme: scheme,
-                      selectedColor: Colors.white,
+                      selectedColor: isDark ? Colors.white : Colors.black,
+                      selectedTextColor: isDark ? Colors.black : Colors.white,
                       onTap: () => setState(() => _categoryFilterId = c.id),
                     ),
                   ],
@@ -351,7 +355,7 @@ class _SearchSummaryBar extends StatelessWidget {
           if (income > 0)
             Text(
               '+ RM ${income.toStringAsFixed(2)}',
-              style: const TextStyle(color: Color(0xFF6EE787), fontWeight: FontWeight.w700),
+              style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w700),
             ),
         ],
       ),
@@ -367,7 +371,7 @@ class _FilterChip extends StatelessWidget {
   final ColorScheme scheme;
   final VoidCallback onTap;
   final Color selectedColor;
-  static const selectedTextColor = Colors.black;
+  final Color selectedTextColor;
   const _FilterChip({
     required this.label,
     this.icon,
@@ -376,6 +380,7 @@ class _FilterChip extends StatelessWidget {
     required this.scheme,
     required this.onTap,
     this.selectedColor = const Color(0xFF5AC8FA),
+    this.selectedTextColor = Colors.black,
   });
 
   @override
@@ -422,8 +427,8 @@ class _HistoryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final isExpense = transaction.transactionType == TransactionType.expense;
     final category = ExpenseCategory.fromId(transaction.categoryID);
-    final swatchColor = isExpense ? category.color : const Color(0xFF6EE787);
-    final amountColor = isExpense ? scheme.onSurface : const Color(0xFF6EE787);
+    final swatchColor = isExpense ? category.color : scheme.primary;
+    final amountColor = isExpense ? scheme.onSurface : scheme.primary;
     final sign = isExpense ? '-' : '+';
 
     return Padding(
@@ -450,6 +455,11 @@ class _HistoryTile extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(category.label, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
                 ],
+                if (isExpense && transaction.reimbursableAmount > 0)
+                  Text(
+                    'RM ${transaction.reimbursableAmount.toStringAsFixed(2)} owed back',
+                    style: TextStyle(color: scheme.primary, fontSize: 11, fontWeight: FontWeight.w600),
+                  ),
               ],
             ),
           ),

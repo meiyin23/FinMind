@@ -59,7 +59,7 @@ class DashboardScreen extends StatelessWidget {
 
                 final totalExpense = transactions
                     .where((t) => t.transactionType == TransactionType.expense)
-                    .fold<double>(0, (sum, t) => sum + t.amount);
+                    .fold<double>(0, (sum, t) => sum + t.netAmount);
                 final totalIncome = transactions
                     .where((t) => t.transactionType == TransactionType.income)
                     .fold<double>(0, (sum, t) => sum + t.amount);
@@ -69,7 +69,7 @@ class DashboardScreen extends StatelessWidget {
                 for (final t in transactions) {
                   if (t.transactionType != TransactionType.expense) continue;
                   final cat = ExpenseCategory.fromId(t.categoryID);
-                  categoryTotals[cat] = (categoryTotals[cat] ?? 0) + t.amount;
+                  categoryTotals[cat] = (categoryTotals[cat] ?? 0) + t.netAmount;
                 }
                 final topCategories = categoryTotals.entries.toList()
                   ..sort((a, b) => b.value.compareTo(a.value));
@@ -343,7 +343,7 @@ class _StatsRow extends StatelessWidget {
             label: 'Income',
             value: income,
             scheme: scheme,
-            valueColor: const Color(0xFF6EE787),
+            valueColor: scheme.primary,
           ),
         ),
         const SizedBox(width: 12),
@@ -352,7 +352,7 @@ class _StatsRow extends StatelessWidget {
             label: 'Net cash flow',
             value: netCashFlow,
             scheme: scheme,
-            valueColor: netCashFlow >= 0 ? const Color(0xFF6EE787) : scheme.error,
+            valueColor: netCashFlow >= 0 ? scheme.primary : scheme.error,
           ),
         ),
       ],
@@ -420,6 +420,7 @@ class _ShortcutsRow extends StatelessWidget {
             label: 'Scan Receipt',
             scheme: scheme,
             gradientColors: const [Color(0xFF2C2318), Color(0xFF221B14)],
+            lightGradientColors: const [Color(0xFFFCEFDD), Color(0xFFF7E2C4)],
             heroTag: kScanReceiptHeroTag,
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(
@@ -438,6 +439,7 @@ class _ShortcutsRow extends StatelessWidget {
             label: 'Ask FinMind',
             scheme: scheme,
             gradientColors: const [Color(0xFF17232C), Color(0xFF141E24)],
+            lightGradientColors: const [Color(0xFFE3F0FA), Color(0xFFD3E5F5)],
             onTap: () => _comingSoon(context, 'Ask FinMind'),
           ),
         ),
@@ -448,6 +450,7 @@ class _ShortcutsRow extends StatelessWidget {
             label: 'Split Bill',
             scheme: scheme,
             gradientColors: const [Color(0xFF241A2C), Color(0xFF1C1522)],
+            lightGradientColors: const [Color(0xFFF2E5FA), Color(0xFFE7D3F5)],
             onTap: () => _comingSoon(context, 'Split Bill'),
           ),
         ),
@@ -462,6 +465,7 @@ class _ShortcutButton extends StatelessWidget {
   final ColorScheme scheme;
   final VoidCallback onTap;
   final List<Color> gradientColors;
+  final List<Color> lightGradientColors;
   final String? heroTag;
   const _ShortcutButton({
     required this.icon,
@@ -469,11 +473,13 @@ class _ShortcutButton extends StatelessWidget {
     required this.scheme,
     required this.onTap,
     required this.gradientColors,
+    required this.lightGradientColors,
     this.heroTag,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final iconWidget = Icon(icon, color: scheme.primary, size: 22);
     return TapScale(
       child: Material(
@@ -483,7 +489,7 @@ class _ShortcutButton extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: gradientColors,
+              colors: isDark ? gradientColors : lightGradientColors,
             ),
             borderRadius: BorderRadius.circular(16),
           ),
@@ -758,10 +764,10 @@ class _LivePulseState extends State<_LivePulse> with SingleTickerProviderStateMi
               height: 7,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xFF6EE787).withValues(alpha: 0.5 + t * 0.5),
+                color: widget.scheme.primary.withValues(alpha: 0.5 + t * 0.5),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF6EE787).withValues(alpha: t * 0.5),
+                    color: widget.scheme.primary.withValues(alpha: t * 0.5),
                     blurRadius: 6 * t,
                     spreadRadius: 1 * t,
                   ),
