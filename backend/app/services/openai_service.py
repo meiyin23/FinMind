@@ -34,6 +34,28 @@ def suggest_category(merchant_name: str) -> str:
     return "others"
 
 
+def suggest_category_ai(merchant_name: str) -> str:
+    try:
+        response = _client.chat.completions.create(
+            model=settings.openai_model,
+            messages=[{
+                "role": "user",
+                "content": (
+                    "Classify this expense description into exactly one category from this "
+                    f"list: {', '.join(VALID_CATEGORIES)}.\n\n"
+                    f"Description: {merchant_name}\n\n"
+                    "Respond with just the category name, nothing else."
+                ),
+            }],
+        )
+        category = (response.choices[0].message.content or "").strip().lower()
+        if category in VALID_CATEGORIES:
+            return category
+    except Exception:
+        pass
+    return suggest_category(merchant_name)
+
+
 def structure_receipt(ocr_text: str) -> dict:
     prompt = (
         "Extract the merchant name, total amount (in MYR, numeric only), "

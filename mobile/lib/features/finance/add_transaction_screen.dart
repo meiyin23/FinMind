@@ -25,6 +25,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   String? _selectedIncomeSource;
   final _amountController = TextEditingController();
   final _merchantController = TextEditingController();
+  final _merchantFocusNode = FocusNode();
   final _noteController = TextEditingController();
   final _reimbursableController = TextEditingController();
   ExpenseCategory? _selectedCategory;
@@ -35,12 +36,38 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   String? _errorMessage;
 
   @override
+  void initState() {
+    super.initState();
+    _merchantFocusNode.addListener(() {
+      if (!_merchantFocusNode.hasFocus) _suggestCategory();
+    });
+  }
+
+  @override
   void dispose() {
     _amountController.dispose();
     _merchantController.dispose();
+    _merchantFocusNode.dispose();
     _noteController.dispose();
     _reimbursableController.dispose();
     super.dispose();
+  }
+
+  Future<void> _suggestCategory() async {
+    if (_isIncome || _selectedCategory != null) return;
+    final merchant = _merchantController.text.trim();
+    if (merchant.isEmpty) return;
+    try {
+      final idToken = await FirebaseAuth.instance.currentUser!.getIdToken();
+      final result = await ApiClient().get(
+        '/transactions/suggest-category?merchant_name=${Uri.encodeQueryComponent(merchant)}',
+        idToken: idToken!,
+      );
+      if (!mounted || _selectedCategory != null) return;
+      setState(() => _selectedCategory = ExpenseCategory.fromId(result['category'] as String?));
+    } catch (e) {
+      debugPrint('suggest-category failed: $e');
+    }
   }
 
   Future<ImageSource?> _chooseImageSource() {
@@ -144,6 +171,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       return;
     }
     if (!_isIncome && _selectedCategory == null) {
+      await _suggestCategory();
+    }
+    if (!_isIncome && _selectedCategory == null) {
       setState(() => _errorMessage = 'Select a category.');
       return;
     }
@@ -240,6 +270,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 const SizedBox(height: 20),
                 TextField(
                   controller: _merchantController,
+                  focusNode: _merchantFocusNode,
                   decoration: InputDecoration(
                     labelText: _isIncome ? 'Source' : 'Merchant',
                     hintText: _isIncome ? 'e.g. Salary, Freelance' : 'e.g. Grab, Watsons',
