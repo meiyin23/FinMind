@@ -6,6 +6,7 @@ import '../../core/api_client.dart';
 import '../../core/hero_icon_avatar.dart';
 import '../../core/segmented_toggle.dart';
 import '../../core/tap_scale.dart';
+import 'batch_scan_review_screen.dart';
 import 'category.dart';
 import 'finance_repository.dart';
 import 'models.dart';
@@ -13,14 +14,21 @@ import 'models.dart';
 class AddTransactionScreen extends StatefulWidget {
   final bool initialScanMode;
   final String? heroTag;
-  const AddTransactionScreen({super.key, this.initialScanMode = false, this.heroTag});
+  final TransactionModel? existingTransaction;
+  const AddTransactionScreen({
+    super.key,
+    this.initialScanMode = false,
+    this.heroTag,
+    this.existingTransaction,
+  });
 
   @override
   State<AddTransactionScreen> createState() => _AddTransactionScreenState();
 }
 
 class _AddTransactionScreenState extends State<AddTransactionScreen> {
-  late bool _isScanMode = widget.initialScanMode;
+  bool get _isEditing => widget.existingTransaction != null;
+  late bool _isScanMode = !_isEditing && widget.initialScanMode;
   bool _isIncome = false;
   String? _selectedIncomeSource;
   final _amountController = TextEditingController();
@@ -38,6 +46,21 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   @override
   void initState() {
     super.initState();
+    final existing = widget.existingTransaction;
+    if (existing != null) {
+      _isIncome = existing.transactionType == TransactionType.income;
+      _amountController.text = existing.amount.toStringAsFixed(2);
+      _merchantController.text = existing.merchantName;
+      _noteController.text = existing.note ?? '';
+      _selectedDate = existing.transactionDate;
+      if (!_isIncome) {
+        _selectedCategory = ExpenseCategory.fromId(existing.categoryID);
+        if (existing.reimbursableAmount > 0) {
+          _reimbursableController.text = existing.reimbursableAmount
+              .toStringAsFixed(2);
+        }
+      }
+    }
     _merchantFocusNode.addListener(() {
       if (!_merchantFocusNode.hasFocus) _suggestCategory();
     });
@@ -64,7 +87,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         idToken: idToken!,
       );
       if (!mounted || _selectedCategory != null) return;
-      setState(() => _selectedCategory = ExpenseCategory.fromId(result['category'] as String?));
+      setState(
+        () => _selectedCategory = ExpenseCategory.fromId(
+          result['category'] as String?,
+        ),
+      );
     } catch (e) {
       debugPrint('suggest-category failed: $e');
     }
@@ -116,9 +143,13 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
       _merchantController.text = (draft['merchant_name'] as String?) ?? '';
       final amount = draft['amount'];
-      _amountController.text = amount == null ? '' : (amount as num).toStringAsFixed(2);
+      _amountController.text = amount == null
+          ? ''
+          : (amount as num).toStringAsFixed(2);
       _selectedCategory = ExpenseCategory.fromId(draft['category'] as String?);
-      final parsedDate = DateTime.tryParse(draft['transaction_date'] as String? ?? '');
+      final parsedDate = DateTime.tryParse(
+        draft['transaction_date'] as String? ?? '',
+      );
 
       if (!mounted) return;
       setState(() {
@@ -129,21 +160,85 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
       if (draft['used_fallback'] == true) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('AI unavailable — please double-check the extracted details.')),
+          const SnackBar(
+            content: Text(
+              'AI unavailable — please double-check the extracted details.',
+            ),
+          ),
+        );
+      } else if (draft['original_currency'] != null) {
+        final originalAmount = (draft['original_amount'] as num)
+            .toStringAsFixed(2);
+        final originalCurrency = draft['original_currency'] as String;
+        final rate = (draft['exchange_rate'] as num).toStringAsFixed(4);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Converted $originalCurrency $originalAmount to MYR at today\'s rate ($rate).',
+            ),
+          ),
         );
       }
     } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.statusCode == 422
-              ? 'Could not read the receipt. Please enter it manually.'
-              : 'Scan failed: ${e.statusCode}'),
+          content: Text(
+            e.detail ??
+                (e.statusCode == 422
+                    ? 'Could not read the receipt. Please enter it manually.'
+                    : 'Scan failed: ${e.statusCode}'),
+          ),
         ),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Scan failed: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Scan failed: $e')));
+    } finally {
+      if (mounted) setState(() => _isScanning = false);
+    }
+  }
+
+  Future<void> _pickMultipleReceiptImages() async {
+    final picker = ImagePicker();
+    final images = await picker.pickMultiImage();
+    if (images.isEmpty) return;
+    if (!mounted) return;
+
+    setState(() => _isScanning = true);
+    try {
+      final idToken = await FirebaseAuth.instance.currentUser!.getIdToken();
+      final files = <(List<int>, String)>[];
+      for (final image in images) {
+        files.add((await image.readAsBytes(), image.name));
+      }
+      final response = await ApiClient().postFiles(
+        '/transactions/scan-batch',
+        idToken: idToken!,
+        files: files,
+      );
+      final results = (response['results'] as List)
+          .cast<Map<String, dynamic>>();
+
+      if (!mounted) return;
+      final saved = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => BatchScanReviewScreen(results: results),
+        ),
+      );
+      if (saved == true && mounted) Navigator.pop(context);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Batch scan failed: ${e.statusCode}')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Batch scan failed: $e')));
     } finally {
       if (mounted) setState(() => _isScanning = false);
     }
@@ -167,7 +262,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       return;
     }
     if (_merchantController.text.trim().isEmpty) {
-      setState(() => _errorMessage = _isIncome ? 'Enter a source.' : 'Enter a merchant name.');
+      setState(
+        () => _errorMessage = _isIncome
+            ? 'Enter a source.'
+            : 'Enter a merchant name.',
+      );
       return;
     }
     if (!_isIncome && _selectedCategory == null) {
@@ -177,24 +276,48 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       setState(() => _errorMessage = 'Select a category.');
       return;
     }
-    final reimbursable = double.tryParse(_reimbursableController.text.trim()) ?? 0;
+    final reimbursable =
+        double.tryParse(_reimbursableController.text.trim()) ?? 0;
     if (!_isIncome && reimbursable > amount) {
-      setState(() => _errorMessage = "Amount owed back can't be more than the total.");
+      setState(
+        () => _errorMessage = "Amount owed back can't be more than the total.",
+      );
       return;
     }
 
     setState(() => _isSaving = true);
     try {
-      await FinanceRepository().addManualTransaction(
-        merchantName: _merchantController.text.trim(),
-        amount: amount,
-        transactionType: _isIncome ? TransactionType.income : TransactionType.expense,
-        categoryID: _isIncome ? null : _selectedCategory?.id,
-        note: _noteController.text.trim().isEmpty ? null : _noteController.text.trim(),
-        entryMethod: _isFromScan ? EntryMethod.ocr : EntryMethod.manual,
-        transactionDate: _selectedDate,
-        reimbursableAmount: _isIncome ? 0 : reimbursable,
-      );
+      if (_isEditing) {
+        await FinanceRepository().updateTransaction(
+          transactionId: widget.existingTransaction!.id,
+          merchantName: _merchantController.text.trim(),
+          amount: amount,
+          transactionType: _isIncome
+              ? TransactionType.income
+              : TransactionType.expense,
+          categoryID: _isIncome ? null : _selectedCategory?.id,
+          note: _noteController.text.trim().isEmpty
+              ? null
+              : _noteController.text.trim(),
+          transactionDate: _selectedDate,
+          reimbursableAmount: _isIncome ? 0 : reimbursable,
+        );
+      } else {
+        await FinanceRepository().addManualTransaction(
+          merchantName: _merchantController.text.trim(),
+          amount: amount,
+          transactionType: _isIncome
+              ? TransactionType.income
+              : TransactionType.expense,
+          categoryID: _isIncome ? null : _selectedCategory?.id,
+          note: _noteController.text.trim().isEmpty
+              ? null
+              : _noteController.text.trim(),
+          entryMethod: _isFromScan ? EntryMethod.ocr : EntryMethod.manual,
+          transactionDate: _selectedDate,
+          reimbursableAmount: _isIncome ? 0 : reimbursable,
+        );
+      }
       if (mounted) Navigator.pop(context);
     } catch (e) {
       setState(() => _errorMessage = 'Could not save: $e');
@@ -224,13 +347,20 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               )
             else
               HeroIconAvatar(
-                icon: Icons.receipt_long_rounded,
+                icon: _isEditing
+                    ? Icons.edit_rounded
+                    : Icons.receipt_long_rounded,
                 background: scheme.primary,
                 foreground: scheme.onPrimary,
                 size: 36,
               ),
             const SizedBox(width: 12),
-            Text('Add Transaction', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              _isEditing ? 'Edit Transaction' : 'Add Transaction',
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+            ),
           ],
         ),
       ),
@@ -240,17 +370,24 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SegmentedToggle(
-                leftLabel: 'Manual',
-                rightLabel: 'Scan Receipt',
-                isRightSelected: _isScanMode,
-                selectedColor: scheme.primary,
-                selectedTextColor: scheme.onPrimary,
-                onChanged: (v) => setState(() => _isScanMode = v),
-              ),
-              const SizedBox(height: 20),
+              if (!_isEditing) ...[
+                SegmentedToggle(
+                  leftLabel: 'Manual',
+                  rightLabel: 'Scan Receipt',
+                  isRightSelected: _isScanMode,
+                  selectedColor: scheme.primary,
+                  selectedTextColor: scheme.onPrimary,
+                  onChanged: (v) => setState(() => _isScanMode = v),
+                ),
+                const SizedBox(height: 20),
+              ],
               if (_isScanMode)
-                _ScanReceiptPanel(scheme: scheme, isScanning: _isScanning, onScan: _pickReceiptImage)
+                _ScanReceiptPanel(
+                  scheme: scheme,
+                  isScanning: _isScanning,
+                  onScan: _pickReceiptImage,
+                  onScanMultiple: _pickMultipleReceiptImages,
+                )
               else ...[
                 _ExpenseIncomeSelector(
                   isIncome: _isIncome,
@@ -263,9 +400,16 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 const SizedBox(height: 20),
                 TextField(
                   controller: _amountController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
-                  decoration: const InputDecoration(labelText: 'Amount (MYR)', hintText: '0.00'),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Amount (MYR)',
+                    hintText: '0.00',
+                  ),
                 ),
                 const SizedBox(height: 20),
                 TextField(
@@ -273,7 +417,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   focusNode: _merchantFocusNode,
                   decoration: InputDecoration(
                     labelText: _isIncome ? 'Source' : 'Merchant',
-                    hintText: _isIncome ? 'e.g. Salary, Freelance' : 'e.g. Grab, Watsons',
+                    hintText: _isIncome
+                        ? 'e.g. Salary, Freelance'
+                        : 'e.g. Grab, Watsons',
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -309,7 +455,10 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 ],
                 if (!_isIncome) ...[
                   const SizedBox(height: 20),
-                  Text('Category', style: Theme.of(context).textTheme.titleSmall),
+                  Text(
+                    'Category',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
@@ -319,9 +468,14 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                       return TapScale(
                         child: ChoiceChip(
                           label: Text(c.label),
-                          avatar: Icon(c.icon, size: 16, color: selected ? scheme.onPrimary : c.color),
+                          avatar: Icon(
+                            c.icon,
+                            size: 16,
+                            color: selected ? scheme.onPrimary : c.color,
+                          ),
                           selected: selected,
-                          onSelected: (_) => setState(() => _selectedCategory = c),
+                          onSelected: (_) =>
+                              setState(() => _selectedCategory = c),
                         ),
                       );
                     }).toList(),
@@ -331,7 +485,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   const SizedBox(height: 20),
                   TextField(
                     controller: _reimbursableController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     decoration: const InputDecoration(
                       labelText: 'Amount others owe you back (optional)',
                       hintText: 'e.g. paid for a group dinner, split 3 ways',
@@ -341,7 +497,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 const SizedBox(height: 20),
                 TextField(
                   controller: _noteController,
-                  decoration: const InputDecoration(labelText: 'Note (optional)'),
+                  decoration: const InputDecoration(
+                    labelText: 'Note (optional)',
+                  ),
                 ),
                 if (_errorMessage != null) ...[
                   const SizedBox(height: 16),
@@ -354,9 +512,16 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                       ? SizedBox(
                           height: 22,
                           width: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2.4, color: scheme.onPrimary),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: scheme.onPrimary,
+                          ),
                         )
-                      : Text(_isIncome ? 'Save Income' : 'Save Expense'),
+                      : Text(
+                          _isEditing
+                              ? 'Save Changes'
+                              : (_isIncome ? 'Save Income' : 'Save Expense'),
+                        ),
                 ),
               ],
             ],
@@ -371,7 +536,11 @@ class _ExpenseIncomeSelector extends StatelessWidget {
   final bool isIncome;
   final ColorScheme scheme;
   final ValueChanged<bool> onChanged;
-  const _ExpenseIncomeSelector({required this.isIncome, required this.scheme, required this.onChanged});
+  const _ExpenseIncomeSelector({
+    required this.isIncome,
+    required this.scheme,
+    required this.onChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -470,7 +639,12 @@ class _DirectionCard extends StatelessWidget {
                   Text(
                     subtitle,
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: needsLightText ? Colors.white70 : scheme.onSurfaceVariant, fontSize: 11),
+                    style: TextStyle(
+                      color: needsLightText
+                          ? Colors.white70
+                          : scheme.onSurfaceVariant,
+                      fontSize: 11,
+                    ),
                   ),
                 ],
               ),
@@ -486,7 +660,13 @@ class _ScanReceiptPanel extends StatelessWidget {
   final ColorScheme scheme;
   final bool isScanning;
   final VoidCallback onScan;
-  const _ScanReceiptPanel({required this.scheme, required this.isScanning, required this.onScan});
+  final VoidCallback onScanMultiple;
+  const _ScanReceiptPanel({
+    required this.scheme,
+    required this.isScanning,
+    required this.onScan,
+    required this.onScanMultiple,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -501,7 +681,11 @@ class _ScanReceiptPanel extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
             ),
             child: Center(
-              child: Icon(Icons.receipt_long_rounded, size: 48, color: scheme.onSurfaceVariant),
+              child: Icon(
+                Icons.receipt_long_rounded,
+                size: 48,
+                color: scheme.onSurfaceVariant,
+              ),
             ),
           ),
         ),
@@ -512,10 +696,19 @@ class _ScanReceiptPanel extends StatelessWidget {
               ? SizedBox(
                   height: 18,
                   width: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2.2, color: scheme.onPrimary),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: scheme.onPrimary,
+                  ),
                 )
               : const Icon(Icons.camera_alt_rounded),
           label: Text(isScanning ? 'Scanning...' : 'Scan Receipt'),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: isScanning ? null : onScanMultiple,
+          icon: const Icon(Icons.photo_library_outlined),
+          label: const Text('Scan Multiple Receipts'),
         ),
         const SizedBox(height: 12),
         Text(
