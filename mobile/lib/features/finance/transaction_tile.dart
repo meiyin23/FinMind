@@ -6,7 +6,13 @@ import 'models.dart';
 class TransactionTile extends StatelessWidget {
   final TransactionModel transaction;
   final ColorScheme scheme;
-  const TransactionTile({super.key, required this.transaction, required this.scheme});
+  final VoidCallback? onTap;
+  const TransactionTile({
+    super.key,
+    required this.transaction,
+    required this.scheme,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -15,44 +21,58 @@ class TransactionTile extends StatelessWidget {
     final amountColor = isExpense ? scheme.error : scheme.primary;
     final sign = isExpense ? '-' : '+';
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: isExpense
-                ? category.color.withValues(alpha: 0.18)
-                : scheme.primary.withValues(alpha: 0.18),
-            child: Icon(
-              isExpense ? category.icon : Icons.arrow_upward_rounded,
-              size: 18,
-              color: isExpense ? category.color : scheme.primary,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: isExpense
+                  ? category.color.withValues(alpha: 0.18)
+                  : scheme.primary.withValues(alpha: 0.18),
+              child: Icon(
+                isExpense ? category.icon : Icons.arrow_upward_rounded,
+                size: 18,
+                color: isExpense ? category.color : scheme.primary,
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(transaction.merchantName, style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(
-                  isExpense ? category.label : 'Income',
-                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
-                ),
-                if (isExpense && transaction.reimbursableAmount > 0)
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    'RM ${transaction.reimbursableAmount.toStringAsFixed(2)} owed back',
-                    style: TextStyle(color: scheme.primary, fontSize: 11, fontWeight: FontWeight.w600),
+                    transaction.merchantName,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
-              ],
+                  Text(
+                    isExpense ? category.label : 'Income',
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                  if (isExpense && transaction.reimbursableAmount > 0)
+                    Text(
+                      'RM ${transaction.reimbursableAmount.toStringAsFixed(2)} owed back',
+                      style: TextStyle(
+                        color: scheme.primary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          Text(
-            '$sign RM ${transaction.amount.toStringAsFixed(2)}',
-            style: TextStyle(color: amountColor, fontWeight: FontWeight.w700),
-          ),
-        ],
+            Text(
+              '$sign RM ${transaction.amount.toStringAsFixed(2)}',
+              style: TextStyle(color: amountColor, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
       ),
     );
   }

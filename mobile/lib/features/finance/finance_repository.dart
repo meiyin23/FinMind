@@ -13,8 +13,8 @@ class FinanceRepository {
   final String _uid;
 
   FinanceRepository({FirebaseFirestore? firestore, String? uid})
-      : _firestore = firestore ?? FirebaseFirestore.instance,
-        _uid = uid ?? FirebaseAuth.instance.currentUser!.uid;
+    : _firestore = firestore ?? FirebaseFirestore.instance,
+      _uid = uid ?? FirebaseAuth.instance.currentUser!.uid;
 
   /// The current month's budget document, or null if the user hasn't set
   /// one yet (FR-04a).
@@ -27,7 +27,10 @@ class FinanceRepository {
         .where('budgetYear', isEqualTo: now.year)
         .limit(1)
         .snapshots()
-        .map((snap) => snap.docs.isEmpty ? null : BudgetModel.fromDoc(snap.docs.first));
+        .map(
+          (snap) =>
+              snap.docs.isEmpty ? null : BudgetModel.fromDoc(snap.docs.first),
+        );
   }
 
   /// All of this month's transactions, newest first. Spent/income/net cash
@@ -42,8 +45,14 @@ class FinanceRepository {
     return _firestore
         .collection('transactions')
         .where('userID', isEqualTo: _uid)
-        .where('transactionDate', isGreaterThanOrEqualTo: Timestamp.fromDate(startOfMonth))
-        .where('transactionDate', isLessThan: Timestamp.fromDate(startOfNextMonth))
+        .where(
+          'transactionDate',
+          isGreaterThanOrEqualTo: Timestamp.fromDate(startOfMonth),
+        )
+        .where(
+          'transactionDate',
+          isLessThan: Timestamp.fromDate(startOfNextMonth),
+        )
         .orderBy('transactionDate', descending: true)
         .snapshots()
         .map((snap) => snap.docs.map(TransactionModel.fromDoc).toList());
@@ -53,7 +62,10 @@ class FinanceRepository {
     return _firestore
         .collection('transactions')
         .where('userID', isEqualTo: _uid)
-        .where('transactionDate', isGreaterThanOrEqualTo: Timestamp.fromDate(start))
+        .where(
+          'transactionDate',
+          isGreaterThanOrEqualTo: Timestamp.fromDate(start),
+        )
         .orderBy('transactionDate', descending: true)
         .snapshots()
         .map((snap) => snap.docs.map(TransactionModel.fromDoc).toList());
@@ -116,19 +128,65 @@ class FinanceRepository {
       id: '',
       userID: _uid,
       budgetID: budgetID,
-      categoryID: transactionType == TransactionType.expense ? categoryID : null,
+      categoryID: transactionType == TransactionType.expense
+          ? categoryID
+          : null,
       merchantName: merchantName,
       amount: amount,
       transactionType: transactionType,
       transactionDate: date,
       entryMethod: entryMethod,
       note: note,
-      reimbursableAmount: transactionType == TransactionType.expense ? reimbursableAmount : 0,
+      reimbursableAmount: transactionType == TransactionType.expense
+          ? reimbursableAmount
+          : 0,
     );
     await _firestore.collection('transactions').add(transaction.toMap());
   }
 
   Future<void> deleteTransaction(String transactionId) {
     return _firestore.collection('transactions').doc(transactionId).delete();
+  }
+
+  Future<void> updateTransaction({
+    required String transactionId,
+    required String merchantName,
+    required double amount,
+    required TransactionType transactionType,
+    String? categoryID,
+    String? note,
+    required DateTime transactionDate,
+    double reimbursableAmount = 0,
+  }) async {
+    String? budgetID;
+    if (transactionType == TransactionType.expense) {
+      final budgetQuery = await _firestore
+          .collection('budgets')
+          .where('userID', isEqualTo: _uid)
+          .where('budgetMonth', isEqualTo: transactionDate.month)
+          .where('budgetYear', isEqualTo: transactionDate.year)
+          .limit(1)
+          .get();
+      if (budgetQuery.docs.isNotEmpty) {
+        budgetID = budgetQuery.docs.first.id;
+      }
+    }
+    await _firestore.collection('transactions').doc(transactionId).update({
+      'budgetID': budgetID,
+      'categoryID': transactionType == TransactionType.expense
+          ? categoryID
+          : null,
+      'merchantName': merchantName,
+      'amount': amount,
+      'transactionType': transactionType == TransactionType.income
+          ? 'Income'
+          : 'Expense',
+      'transactionDate': Timestamp.fromDate(transactionDate),
+      'note': note,
+      'reimbursableAmount': transactionType == TransactionType.expense
+          ? reimbursableAmount
+          : 0,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
   }
 }

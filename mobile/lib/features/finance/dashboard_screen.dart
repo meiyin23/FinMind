@@ -45,94 +45,139 @@ class DashboardScreen extends StatelessWidget {
         children: [
           const _AmbientGlow(),
           SafeArea(
-        child: StreamBuilder<BudgetModel?>(
-          stream: repository.currentMonthBudget(),
-          builder: (context, budgetSnap) {
-            return StreamBuilder<List<TransactionModel>>(
-              stream: repository.currentMonthTransactions(),
-              builder: (context, txSnap) {
-                final budget = budgetSnap.data;
-                final transactions = txSnap.data ?? const <TransactionModel>[];
-                final isLoading =
-                    budgetSnap.connectionState == ConnectionState.waiting ||
+            child: StreamBuilder<BudgetModel?>(
+              stream: repository.currentMonthBudget(),
+              builder: (context, budgetSnap) {
+                return StreamBuilder<List<TransactionModel>>(
+                  stream: repository.currentMonthTransactions(),
+                  builder: (context, txSnap) {
+                    final budget = budgetSnap.data;
+                    final transactions =
+                        txSnap.data ?? const <TransactionModel>[];
+                    final isLoading =
+                        budgetSnap.connectionState == ConnectionState.waiting ||
                         txSnap.connectionState == ConnectionState.waiting;
 
-                final totalExpense = transactions
-                    .where((t) => t.transactionType == TransactionType.expense)
-                    .fold<double>(0, (sum, t) => sum + t.netAmount);
-                final totalIncome = transactions
-                    .where((t) => t.transactionType == TransactionType.income)
-                    .fold<double>(0, (sum, t) => sum + t.amount);
-                final netCashFlow = totalIncome - totalExpense;
+                    final totalExpense = transactions
+                        .where(
+                          (t) => t.transactionType == TransactionType.expense,
+                        )
+                        .fold<double>(0, (sum, t) => sum + t.netAmount);
+                    final totalIncome = transactions
+                        .where(
+                          (t) => t.transactionType == TransactionType.income,
+                        )
+                        .fold<double>(0, (sum, t) => sum + t.amount);
+                    final netCashFlow = totalIncome - totalExpense;
 
-                final categoryTotals = <ExpenseCategory, double>{};
-                for (final t in transactions) {
-                  if (t.transactionType != TransactionType.expense) continue;
-                  final cat = ExpenseCategory.fromId(t.categoryID);
-                  categoryTotals[cat] = (categoryTotals[cat] ?? 0) + t.netAmount;
-                }
-                final topCategories = categoryTotals.entries.toList()
-                  ..sort((a, b) => b.value.compareTo(a.value));
+                    final categoryTotals = <ExpenseCategory, double>{};
+                    for (final t in transactions) {
+                      if (t.transactionType != TransactionType.expense)
+                        continue;
+                      final cat = ExpenseCategory.fromId(t.categoryID);
+                      categoryTotals[cat] =
+                          (categoryTotals[cat] ?? 0) + t.netAmount;
+                    }
+                    final topCategories = categoryTotals.entries.toList()
+                      ..sort((a, b) => b.value.compareTo(a.value));
 
-                var step = 0;
-                return RefreshIndicator(
-                  onRefresh: () async {},
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-                    children: [
-                      _Header(user: user, scheme: scheme).revealed(step++),
-                      const SizedBox(height: 24),
-                      if (isLoading)
-                        _DashboardSkeleton(scheme: scheme)
-                      else ...[
-                        (budget == null
-                                ? _SetBudgetCard(repository: repository, scheme: scheme)
-                                : _BudgetCard(budget: budget, spent: totalExpense, scheme: scheme))
-                            .revealed(step++),
-                        const SizedBox(height: 16),
-                        _StatsRow(income: totalIncome, netCashFlow: netCashFlow, scheme: scheme)
-                            .revealed(step++),
-                        const SizedBox(height: 24),
-                        _ShortcutsRow(scheme: scheme).revealed(step++),
-                        const SizedBox(height: 28),
-                        if (topCategories.isNotEmpty) ...[
-                          _SectionTitle('Top categories this month', scheme: scheme),
-                          const SizedBox(height: 12),
-                          _TopCategories(entries: topCategories.take(3).toList(), scheme: scheme)
-                              .revealed(step++),
-                          const SizedBox(height: 28),
+                    var step = 0;
+                    return RefreshIndicator(
+                      onRefresh: () async {},
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                        children: [
+                          _Header(user: user, scheme: scheme).revealed(step++),
+                          const SizedBox(height: 24),
+                          if (isLoading)
+                            _DashboardSkeleton(scheme: scheme)
+                          else ...[
+                            (budget == null
+                                    ? _SetBudgetCard(
+                                        repository: repository,
+                                        scheme: scheme,
+                                      )
+                                    : _BudgetCard(
+                                        budget: budget,
+                                        spent: totalExpense,
+                                        scheme: scheme,
+                                      ))
+                                .revealed(step++),
+                            const SizedBox(height: 16),
+                            _StatsRow(
+                              income: totalIncome,
+                              netCashFlow: netCashFlow,
+                              scheme: scheme,
+                            ).revealed(step++),
+                            const SizedBox(height: 24),
+                            _ShortcutsRow(scheme: scheme).revealed(step++),
+                            const SizedBox(height: 28),
+                            if (topCategories.isNotEmpty) ...[
+                              _SectionTitle(
+                                'Top categories this month',
+                                scheme: scheme,
+                              ),
+                              const SizedBox(height: 12),
+                              _TopCategories(
+                                entries: topCategories.take(3).toList(),
+                                scheme: scheme,
+                              ).revealed(step++),
+                              const SizedBox(height: 28),
+                            ],
+                            _SectionTitle(
+                              'Recent transactions',
+                              scheme: scheme,
+                              showLivePulse: true,
+                              trailing: transactions.isEmpty
+                                  ? null
+                                  : TextButton(
+                                      onPressed: onSeeAllTransactions,
+                                      child: const Text('See all'),
+                                    ),
+                            ),
+                            const SizedBox(height: 8),
+                            if (transactions.isEmpty)
+                              _EmptyTransactions(
+                                scheme: scheme,
+                              ).revealed(step++)
+                            else
+                              ..._buildTransactionTiles(
+                                context,
+                                transactions.take(5).toList(),
+                                scheme,
+                                step++,
+                              ),
+                          ],
                         ],
-                        _SectionTitle(
-                          'Recent transactions',
-                          scheme: scheme,
-                          showLivePulse: true,
-                          trailing: transactions.isEmpty
-                              ? null
-                              : TextButton(onPressed: onSeeAllTransactions, child: const Text('See all')),
-                        ),
-                        const SizedBox(height: 8),
-                        if (transactions.isEmpty)
-                          _EmptyTransactions(scheme: scheme).revealed(step++)
-                        else
-                          ..._buildTransactionTiles(transactions.take(5).toList(), scheme, step++),
-                      ],
-                    ],
-                  ),
+                      ),
+                    );
+                  },
                 );
               },
-            );
-          },
-        ),
-      ),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  List<Widget> _buildTransactionTiles(List<TransactionModel> items, ColorScheme scheme, int baseStep) {
+  List<Widget> _buildTransactionTiles(
+    BuildContext context,
+    List<TransactionModel> items,
+    ColorScheme scheme,
+    int baseStep,
+  ) {
     return [
       for (final (i, t) in items.indexed)
-        TransactionTile(transaction: t, scheme: scheme).revealed(baseStep + i),
+        TransactionTile(
+          transaction: t,
+          scheme: scheme,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => AddTransactionScreen(existingTransaction: t),
+            ),
+          ),
+        ).revealed(baseStep + i),
     ];
   }
 }
@@ -160,7 +205,8 @@ class _Header extends StatelessWidget {
     if (name == null || name.isEmpty) return '?';
     final parts = name.split(' ').where((p) => p.isNotEmpty).toList();
     if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return (parts.first.substring(0, 1) + parts.last.substring(0, 1)).toUpperCase();
+    return (parts.first.substring(0, 1) + parts.last.substring(0, 1))
+        .toUpperCase();
   }
 
   @override
@@ -172,10 +218,17 @@ class _Header extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(_greeting, style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+              Text(
+                _greeting,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
               Text(
                 _firstName.isEmpty ? 'there' : _firstName,
-                style: textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+                style: textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ],
           ),
@@ -190,7 +243,13 @@ class _Header extends StatelessWidget {
           child: CircleAvatar(
             radius: 22,
             backgroundColor: scheme.surfaceContainerHighest,
-            child: Text(_initials, style: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w700)),
+            child: Text(
+              _initials,
+              style: TextStyle(
+                color: scheme.onSurface,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ),
       ],
@@ -213,10 +272,16 @@ class _SetBudgetCard extends StatelessWidget {
           controller: controller,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Budget limit (MYR)', hintText: 'e.g. 900'),
+          decoration: const InputDecoration(
+            labelText: 'Budget limit (MYR)',
+            hintText: 'e.g. 900',
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () {
               final value = double.tryParse(controller.text.trim());
@@ -248,7 +313,9 @@ class _SetBudgetCard extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             "You haven't set a budget for this month yet",
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 4),
           Text(
@@ -270,13 +337,19 @@ class _BudgetCard extends StatelessWidget {
   final BudgetModel budget;
   final double spent;
   final ColorScheme scheme;
-  const _BudgetCard({required this.budget, required this.spent, required this.scheme});
+  const _BudgetCard({
+    required this.budget,
+    required this.spent,
+    required this.scheme,
+  });
 
   @override
   Widget build(BuildContext context) {
     final remaining = budget.budgetLimit - spent;
     final isOverBudget = remaining < 0;
-    final progress = budget.budgetLimit <= 0 ? 0.0 : (spent / budget.budgetLimit).clamp(0.0, 1.0);
+    final progress = budget.budgetLimit <= 0
+        ? 0.0
+        : (spent / budget.budgetLimit).clamp(0.0, 1.0);
     final textTheme = Theme.of(context).textTheme;
 
     return Container(
@@ -285,14 +358,18 @@ class _BudgetCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(20),
-        border: isOverBudget ? Border.all(color: scheme.error, width: 1.2) : null,
+        border: isOverBudget
+            ? Border.all(color: scheme.error, width: 1.2)
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AnimatedRM(
             value: spent,
-            style: textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
+            style: textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
@@ -313,7 +390,10 @@ class _BudgetCard extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text(
                   'RM ${remaining.abs().toStringAsFixed(2)} over budget this month',
-                  style: TextStyle(color: scheme.error, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: scheme.error,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             )
@@ -332,7 +412,11 @@ class _StatsRow extends StatelessWidget {
   final double income;
   final double netCashFlow;
   final ColorScheme scheme;
-  const _StatsRow({required this.income, required this.netCashFlow, required this.scheme});
+  const _StatsRow({
+    required this.income,
+    required this.netCashFlow,
+    required this.scheme,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -384,13 +468,23 @@ class _StatTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label.toUpperCase(),
-              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, fontWeight: FontWeight.w700)),
+          Text(
+            label.toUpperCase(),
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           const SizedBox(height: 6),
           AnimatedRM(
             value: value.abs(),
             prefix: '$sign RM ',
-            style: TextStyle(color: valueColor, fontWeight: FontWeight.w800, fontSize: 16),
+            style: TextStyle(
+              color: valueColor,
+              fontWeight: FontWeight.w800,
+              fontSize: 16,
+            ),
           ),
         ],
       ),
@@ -405,9 +499,9 @@ class _ShortcutsRow extends StatelessWidget {
   const _ShortcutsRow({required this.scheme});
 
   void _comingSoon(BuildContext context, String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$feature is not available yet.')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('$feature is not available yet.')));
   }
 
   @override
@@ -500,12 +594,18 @@ class _ShortcutButton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
               child: Column(
                 children: [
-                  heroTag == null ? iconWidget : Hero(tag: heroTag!, child: iconWidget),
+                  heroTag == null
+                      ? iconWidget
+                      : Hero(tag: heroTag!, child: iconWidget),
                   const SizedBox(height: 8),
                   Text(
                     label,
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: scheme.onSurface),
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                    ),
                   ),
                 ],
               ),
@@ -522,13 +622,23 @@ class _SectionTitle extends StatelessWidget {
   final ColorScheme scheme;
   final Widget? trailing;
   final bool showLivePulse;
-  const _SectionTitle(this.title, {required this.scheme, this.trailing, this.showLivePulse = false});
+  const _SectionTitle(
+    this.title, {
+    required this.scheme,
+    this.trailing,
+    this.showLivePulse = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+        Text(
+          title,
+          style: Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+        ),
         if (showLivePulse) ...[
           const SizedBox(width: 8),
           _LivePulse(scheme: scheme),
@@ -562,8 +672,13 @@ class _TopCategories extends StatelessWidget {
             children: [
               Icon(e.key.icon, size: 16, color: e.key.color),
               const SizedBox(width: 8),
-              Text('${e.key.label} · RM ${e.value.toStringAsFixed(2)}',
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+              Text(
+                '${e.key.label} · RM ${e.value.toStringAsFixed(2)}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+              ),
             ],
           ),
         );
@@ -589,7 +704,10 @@ class _EmptyTransactions extends StatelessWidget {
         children: [
           Icon(Icons.inbox_rounded, color: scheme.onSurfaceVariant, size: 28),
           const SizedBox(height: 8),
-          Text('No transactions yet this month', style: TextStyle(color: scheme.onSurfaceVariant)),
+          Text(
+            'No transactions yet this month',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
         ],
       ),
     );
@@ -606,7 +724,8 @@ class _AmbientGlow extends StatefulWidget {
   State<_AmbientGlow> createState() => _AmbientGlowState();
 }
 
-class _AmbientGlowState extends State<_AmbientGlow> with SingleTickerProviderStateMixin {
+class _AmbientGlowState extends State<_AmbientGlow>
+    with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 5),
@@ -635,7 +754,10 @@ class _AmbientGlowState extends State<_AmbientGlow> with SingleTickerProviderSta
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
-                  colors: [color.withValues(alpha: 0.10 + t * 0.06), color.withValues(alpha: 0)],
+                  colors: [
+                    color.withValues(alpha: 0.10 + t * 0.06),
+                    color.withValues(alpha: 0),
+                  ],
                 ),
               ),
             ),
@@ -652,13 +774,18 @@ class _ShimmerBar extends StatefulWidget {
   final double progress;
   final Color color;
   final Color backgroundColor;
-  const _ShimmerBar({required this.progress, required this.color, required this.backgroundColor});
+  const _ShimmerBar({
+    required this.progress,
+    required this.color,
+    required this.backgroundColor,
+  });
 
   @override
   State<_ShimmerBar> createState() => _ShimmerBarState();
 }
 
-class _ShimmerBarState extends State<_ShimmerBar> with SingleTickerProviderStateMixin {
+class _ShimmerBarState extends State<_ShimmerBar>
+    with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 2),
@@ -738,7 +865,8 @@ class _LivePulse extends StatefulWidget {
   State<_LivePulse> createState() => _LivePulseState();
 }
 
-class _LivePulseState extends State<_LivePulse> with SingleTickerProviderStateMixin {
+class _LivePulseState extends State<_LivePulse>
+    with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1400),
@@ -796,7 +924,11 @@ class _SkeletonBox extends StatelessWidget {
   final double width;
   final double height;
   final double borderRadius;
-  const _SkeletonBox({this.width = double.infinity, required this.height, this.borderRadius = 8});
+  const _SkeletonBox({
+    this.width = double.infinity,
+    required this.height,
+    this.borderRadius = 8,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -824,7 +956,8 @@ class _DashboardSkeleton extends StatefulWidget {
   State<_DashboardSkeleton> createState() => _DashboardSkeletonState();
 }
 
-class _DashboardSkeletonState extends State<_DashboardSkeleton> with SingleTickerProviderStateMixin {
+class _DashboardSkeletonState extends State<_DashboardSkeleton>
+    with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1400),
