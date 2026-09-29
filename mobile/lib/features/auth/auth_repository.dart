@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 
 /// Thin wrapper around FirebaseAuth (FR-01a/b/c: register, log in, reset
 /// password, all via email/password). Session persistence across app
@@ -9,8 +10,8 @@ class AuthRepository {
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
   AuthRepository({FirebaseAuth? auth, FirebaseFirestore? firestore})
-      : _auth = auth ?? FirebaseAuth.instance,
-        _firestore = firestore ?? FirebaseFirestore.instance;
+    : _auth = auth ?? FirebaseAuth.instance,
+      _firestore = firestore ?? FirebaseFirestore.instance;
 
   Stream<User?> get authStateChanges => _auth.authStateChanges();
   User? get currentUser => _auth.currentUser;
@@ -39,7 +40,10 @@ class AuthRepository {
     return credential;
   }
 
-  Future<UserCredential> signIn({required String email, required String password}) {
+  Future<UserCredential> signIn({
+    required String email,
+    required String password,
+  }) {
     return _auth.signInWithEmailAndPassword(email: email, password: password);
   }
 
@@ -47,6 +51,49 @@ class AuthRepository {
 
   Future<void> sendPasswordReset(String email) {
     return _auth.sendPasswordResetEmail(email: email);
+  }
+
+  Stream<bool> budgetWarningAlertsEnabled() {
+    final uid = _auth.currentUser!.uid;
+    return _firestore
+        .collection('users')
+        .doc(uid)
+        .snapshots()
+        .map(
+          (doc) => doc.data()?['budgetWarningAlertsEnabled'] as bool? ?? true,
+        );
+  }
+
+  Future<void> setBudgetWarningAlertsEnabled(bool value) {
+    final uid = _auth.currentUser!.uid;
+    return _firestore.collection('users').doc(uid).set({
+      'budgetWarningAlertsEnabled': value,
+    }, SetOptions(merge: true));
+  }
+
+  Stream<ThemeMode> themeModeStream() {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return Stream.value(ThemeMode.system);
+    return _firestore.collection('users').doc(uid).snapshots().map((doc) {
+      final value = doc.data()?['themeMode'] as String?;
+      return switch (value) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      };
+    });
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) {
+    final uid = _auth.currentUser!.uid;
+    final value = switch (mode) {
+      ThemeMode.light => 'light',
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => 'system',
+    };
+    return _firestore.collection('users').doc(uid).set({
+      'themeMode': value,
+    }, SetOptions(merge: true));
   }
 
   Future<String> getIdToken() async {

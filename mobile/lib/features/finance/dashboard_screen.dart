@@ -5,6 +5,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../../core/animated_counter.dart';
 import '../../core/tap_scale.dart';
 import '../auth/auth_repository.dart';
+import '../settings/settings_screen.dart';
 import 'add_transaction_screen.dart';
 import 'category.dart';
 import 'finance_repository.dart';
@@ -233,13 +234,11 @@ class _Header extends StatelessWidget {
             ],
           ),
         ),
-        PopupMenuButton<String>(
-          onSelected: (value) {
-            if (value == 'logout') AuthRepository().signOut();
-          },
-          itemBuilder: (context) => const [
-            PopupMenuItem(value: 'logout', child: Text('Log out')),
-          ],
+        InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
           child: CircleAvatar(
             radius: 22,
             backgroundColor: scheme.surfaceContainerHighest,
@@ -352,58 +351,76 @@ class _BudgetCard extends StatelessWidget {
         : (spent / budget.budgetLimit).clamp(0.0, 1.0);
     final textTheme = Theme.of(context).textTheme;
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(20),
-        border: isOverBudget
-            ? Border.all(color: scheme.error, width: 1.2)
-            : null,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AnimatedRM(
-            value: spent,
-            style: textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
+    return StreamBuilder<bool>(
+      stream: AuthRepository().budgetWarningAlertsEnabled(),
+      builder: (context, snapshot) {
+        final alertsEnabled = snapshot.data ?? true;
+        final showWarningStyle = isOverBudget && alertsEnabled;
+
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(20),
+            border: showWarningStyle
+                ? Border.all(color: scheme.error, width: 1.2)
+                : null,
           ),
-          const SizedBox(height: 2),
-          Text(
-            'of RM ${budget.budgetLimit.toStringAsFixed(2)} budget',
-            style: TextStyle(color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 12),
-          _ShimmerBar(
-            progress: progress,
-            color: isOverBudget ? scheme.error : scheme.primary,
-            backgroundColor: scheme.surface,
-          ),
-          const SizedBox(height: 10),
-          if (isOverBudget)
-            Row(
-              children: [
-                Icon(Icons.warning_rounded, color: scheme.error, size: 18),
-                const SizedBox(width: 6),
-                Text(
-                  'RM ${remaining.abs().toStringAsFixed(2)} over budget this month',
-                  style: TextStyle(
-                    color: scheme.error,
-                    fontWeight: FontWeight.w600,
-                  ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AnimatedRM(
+                value: spent,
+                style: textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
                 ),
-              ],
-            )
-          else
-            Text(
-              'RM ${remaining.toStringAsFixed(2)} left this month',
-              style: TextStyle(color: scheme.onSurfaceVariant),
-            ),
-        ],
-      ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'of RM ${budget.budgetLimit.toStringAsFixed(2)} budget',
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 12),
+              _ShimmerBar(
+                progress: progress,
+                color: showWarningStyle ? scheme.error : scheme.primary,
+                backgroundColor: scheme.surface,
+              ),
+              const SizedBox(height: 10),
+              if (isOverBudget)
+                Row(
+                  children: [
+                    if (showWarningStyle) ...[
+                      Icon(
+                        Icons.warning_rounded,
+                        color: scheme.error,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(
+                      'RM ${remaining.abs().toStringAsFixed(2)} over budget this month',
+                      style: TextStyle(
+                        color: showWarningStyle
+                            ? scheme.error
+                            : scheme.onSurfaceVariant,
+                        fontWeight: showWarningStyle
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Text(
+                  'RM ${remaining.toStringAsFixed(2)} left this month',
+                  style: TextStyle(color: scheme.onSurfaceVariant),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

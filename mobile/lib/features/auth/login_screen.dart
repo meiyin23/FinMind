@@ -19,6 +19,29 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
+String _friendlyAuthError(FirebaseAuthException e) {
+  switch (e.code) {
+    case 'invalid-credential':
+    case 'user-not-found':
+    case 'wrong-password':
+      return 'Email or password is wrong.';
+    case 'invalid-email':
+      return 'Enter a valid email address.';
+    case 'email-already-in-use':
+      return 'An account already exists with this email.';
+    case 'weak-password':
+      return 'Password is too weak — use at least 6 characters.';
+    case 'too-many-requests':
+      return 'Too many attempts. Please try again later.';
+    case 'network-request-failed':
+      return 'Network error — check your connection and try again.';
+    case 'user-disabled':
+      return 'This account has been disabled.';
+    default:
+      return e.message ?? 'Authentication failed (${e.code}).';
+  }
+}
+
 class _LoginScreenState extends State<LoginScreen> {
   final _authRepository = AuthRepository();
   final _formKey = GlobalKey<FormState>();
@@ -57,7 +80,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       // On success, AuthGate's authStateChanges listener navigates on for us.
     } on FirebaseAuthException catch (e) {
-      setState(() => _errorMessage = e.message ?? 'Authentication failed (${e.code}).');
+      setState(() => _errorMessage = _friendlyAuthError(e));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -76,7 +99,7 @@ class _LoginScreenState extends State<LoginScreen> {
         SnackBar(content: Text('Password reset email sent to $email')),
       );
     } on FirebaseAuthException catch (e) {
-      setState(() => _errorMessage = e.message ?? 'Could not send reset email (${e.code}).');
+      setState(() => _errorMessage = _friendlyAuthError(e));
     }
   }
 

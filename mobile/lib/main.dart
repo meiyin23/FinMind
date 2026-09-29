@@ -1,9 +1,11 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'core/app_theme.dart';
 import 'features/auth/auth_gate.dart';
+import 'features/auth/auth_repository.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
@@ -25,12 +27,29 @@ class MainApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, authSnapshot) {
+        if (authSnapshot.data == null) {
+          return _buildApp(ThemeMode.system);
+        }
+        return StreamBuilder<ThemeMode>(
+          stream: AuthRepository().themeModeStream(),
+          builder: (context, themeSnapshot) {
+            return _buildApp(themeSnapshot.data ?? ThemeMode.system);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildApp(ThemeMode themeMode) {
     return MaterialApp(
       title: 'FinMind',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
+      themeMode: themeMode,
       scrollBehavior: AppScrollBehavior(),
       home: const AuthGate(),
     );
