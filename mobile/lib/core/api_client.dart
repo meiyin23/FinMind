@@ -33,9 +33,11 @@ class ApiClient {
     required String idToken,
     required List<int> fileBytes,
     required String filename,
+    Map<String, String> fields = const {},
   }) async {
     final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$path'))
       ..headers['Authorization'] = 'Bearer $idToken'
+      ..fields.addAll(fields)
       ..files.add(
         http.MultipartFile.fromBytes('file', fileBytes, filename: filename),
       );
@@ -51,9 +53,11 @@ class ApiClient {
     String path, {
     required String idToken,
     required List<(List<int> bytes, String filename)> files,
+    Map<String, String> fields = const {},
   }) async {
     final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$path'))
-      ..headers['Authorization'] = 'Bearer $idToken';
+      ..headers['Authorization'] = 'Bearer $idToken'
+      ..fields.addAll(fields);
     for (final (bytes, filename) in files) {
       request.files.add(
         http.MultipartFile.fromBytes('files', bytes, filename: filename),

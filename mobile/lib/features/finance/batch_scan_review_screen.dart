@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/currency.dart';
 import '../../core/tap_scale.dart';
 import 'category.dart';
 import 'finance_repository.dart';
@@ -13,6 +14,7 @@ class _DraftItem {
   final TextEditingController merchantController;
   ExpenseCategory? category;
   DateTime date;
+  final String currency;
 
   _DraftItem({
     required this.filename,
@@ -21,6 +23,7 @@ class _DraftItem {
     required String? merchant,
     required String? categoryId,
     required this.date,
+    this.currency = 'MYR',
   }) : included = error == null,
        amountController = TextEditingController(
          text: amount == null ? '' : amount.toStringAsFixed(2),
@@ -54,6 +57,7 @@ class _BatchScanReviewScreenState extends State<BatchScanReviewScreen> {
       merchant: r['merchant_name'] as String?,
       categoryId: r['category'] as String?,
       date: parsedDate ?? DateTime.now(),
+      currency: r['currency'] as String? ?? 'MYR',
     );
   }).toList();
 
@@ -109,6 +113,7 @@ class _BatchScanReviewScreenState extends State<BatchScanReviewScreen> {
           categoryID: item.category!.id,
           entryMethod: EntryMethod.ocr,
           transactionDate: item.date,
+          currency: item.currency,
         );
       }
       if (mounted) Navigator.pop(context, true);
@@ -258,7 +263,9 @@ class _DraftCard extends StatelessWidget {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(labelText: 'Amount'),
+                    decoration: InputDecoration(
+                      labelText: 'Amount (${currencySymbol(item.currency)})',
+                    ),
                   ),
                 ),
               ],

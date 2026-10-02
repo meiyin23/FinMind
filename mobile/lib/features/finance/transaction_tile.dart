@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/currency.dart';
 import 'category.dart';
 import 'models.dart';
 
@@ -20,6 +21,7 @@ class TransactionTile extends StatelessWidget {
     final category = ExpenseCategory.fromId(transaction.categoryID);
     final amountColor = isExpense ? scheme.error : scheme.primary;
     final sign = isExpense ? '-' : '+';
+    final symbol = currencySymbol(transaction.currency);
 
     return InkWell(
       onTap: onTap,
@@ -57,7 +59,7 @@ class TransactionTile extends StatelessWidget {
                   ),
                   if (isExpense && transaction.reimbursableAmount > 0)
                     Text(
-                      'RM ${transaction.reimbursableAmount.toStringAsFixed(2)} owed back',
+                      '$symbol ${transaction.reimbursableAmount.toStringAsFixed(2)} owed back',
                       style: TextStyle(
                         color: scheme.primary,
                         fontSize: 11,
@@ -68,7 +70,7 @@ class TransactionTile extends StatelessWidget {
               ),
             ),
             Text(
-              '$sign RM ${transaction.amount.toStringAsFixed(2)}',
+              '$sign $symbol ${transaction.amount.toStringAsFixed(2)}',
               style: TextStyle(color: amountColor, fontWeight: FontWeight.w700),
             ),
           ],

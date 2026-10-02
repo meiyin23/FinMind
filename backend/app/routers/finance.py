@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from app.agents.finance_agent import NotAReceiptError, ReceiptUnreadableError, process_receipt
 from app.core.firebase import verify_token
@@ -10,11 +10,12 @@ router = APIRouter(prefix="/transactions", tags=["finance"])
 @router.post("/scan")
 async def scan_receipt(
     file: UploadFile = File(...),
+    target_currency: str = Form("MYR"),
     uid: str = Depends(verify_token),
 ):
     image_bytes = await file.read()
     try:
-        return process_receipt(image_bytes)
+        return process_receipt(image_bytes, target_currency=target_currency)
     except NotAReceiptError:
         raise HTTPException(
             status_code=422,
@@ -30,13 +31,14 @@ async def scan_receipt(
 @router.post("/scan-batch")
 async def scan_receipts_batch(
     files: list[UploadFile] = File(...),
+    target_currency: str = Form("MYR"),
     uid: str = Depends(verify_token),
 ):
     results = []
     for file in files:
         image_bytes = await file.read()
         try:
-            draft = process_receipt(image_bytes)
+            draft = process_receipt(image_bytes, target_currency=target_currency)
             draft["filename"] = file.filename
             draft["error"] = None
         except NotAReceiptError:

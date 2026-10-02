@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/currency.dart';
 import '../auth/auth_repository.dart';
 import '../finance/finance_repository.dart';
 
@@ -18,6 +21,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _financeRepository = FinanceRepository();
   final _budgetController = TextEditingController();
   bool _isSavingBudget = false;
+  String _currencyCode = 'MYR';
+  StreamSubscription<String>? _currencySub;
 
   @override
   void initState() {
@@ -29,10 +34,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         );
       }
     });
+    _currencySub = _authRepository.homeCurrencyStream().listen((code) {
+      if (mounted) setState(() => _currencyCode = code);
+    });
   }
 
   @override
   void dispose() {
+    _currencySub?.cancel();
     _budgetController.dispose();
     super.dispose();
   }
@@ -42,7 +51,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (value == null || value <= 0) return;
     setState(() => _isSavingBudget = true);
     try {
-      await _financeRepository.setMonthlyBudgetLimit(value);
+      await _financeRepository.setMonthlyBudgetLimit(
+        value,
+        currency: _currencyCode,
+      );
       if (mounted) {
         _showMessageDialog(
           title: 'Budget Updated',
@@ -79,6 +91,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _pickCurrency() async {
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final c in supportedCurrencies)
+              ListTile(
+                title: Text('${c.code} — ${c.label}'),
+                trailing: Text(c.symbol),
+                selected: c.code == _currencyCode,
+                onTap: () => Navigator.pop(context, c.code),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (selected != null && selected != _currencyCode) {
+      await _authRepository.setHomeCurrency(selected);
+    }
   }
 
   String _initials(String? name) {
@@ -159,7 +194,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           decimal: true,
                         ),
                         decoration: InputDecoration(
-                          labelText: 'Monthly budget limit (MYR)',
+                          labelText:
+                              'Monthly budget limit (${currencySymbol(_currencyCode)})',
                           filled: true,
                           fillColor: scheme.surface,
                           enabledBorder: OutlineInputBorder(
@@ -236,25 +272,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       },
                     ),
                     const Divider(height: 24),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Currency',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: scheme.onSurface,
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: _pickCurrency,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Currency',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: scheme.onSurface,
+                              ),
                             ),
                           ),
-                        ),
-                        Text(
-                          'MYR (RM)',
-                          style: TextStyle(
-                            fontSize: 13,
+                          Text(
+                            '$_currencyCode (${currencySymbol(_currencyCode)})',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
                             color: scheme.onSurfaceVariant,
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ),

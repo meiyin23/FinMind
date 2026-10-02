@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// The 10 supported expense categories (FR-02d). categoryID values are the
+/// The 11 supported expense categories (FR-02d). categoryID values are the
 /// stable strings stored on Transaction docs — fixed by the functional
 /// requirement, not user-editable, so no Firestore round trip is needed to
 /// resolve them.
@@ -14,6 +14,7 @@ enum ExpenseCategory {
   education('education', 'Education', Icons.school_rounded, Color(0xFF7E8CE0)),
   gift('gift', 'Gift', Icons.card_giftcard_rounded, Color(0xFFE05C5C)),
   sports('sports', 'Sports', Icons.sports_basketball_rounded, Color(0xFFE0A25C)),
+  entertainment('entertainment', 'Entertainment', Icons.attractions_rounded, Color(0xFFD15CE0)),
   others('others', 'Others', Icons.category_rounded, Color(0xFF8FA396));
 
   final String id;

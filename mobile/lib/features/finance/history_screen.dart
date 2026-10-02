@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/currency.dart';
 import '../../core/tap_scale.dart';
+import '../auth/auth_repository.dart';
 import 'add_transaction_screen.dart';
 import 'category.dart';
 import 'finance_repository.dart';
@@ -270,9 +272,15 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                       if (_searchQuery.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                          child: _SearchSummaryBar(
-                            transactions: transactions,
-                            scheme: scheme,
+                          child: StreamBuilder<String>(
+                            stream: AuthRepository().homeCurrencyStream(),
+                            builder: (context, currencySnap) {
+                              return _SearchSummaryBar(
+                                transactions: transactions,
+                                scheme: scheme,
+                                currencyCode: currencySnap.data ?? 'MYR',
+                              );
+                            },
                           ),
                         ),
                       Expanded(
@@ -377,10 +385,16 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
 class _SearchSummaryBar extends StatelessWidget {
   final List<TransactionModel> transactions;
   final ColorScheme scheme;
-  const _SearchSummaryBar({required this.transactions, required this.scheme});
+  final String currencyCode;
+  const _SearchSummaryBar({
+    required this.transactions,
+    required this.scheme,
+    required this.currencyCode,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final symbol = currencySymbol(currencyCode);
     final spent = transactions
         .where((t) => t.transactionType == TransactionType.expense)
         .fold<double>(0, (sum, t) => sum + t.amount);
@@ -411,7 +425,7 @@ class _SearchSummaryBar extends StatelessWidget {
           ),
           if (spent > 0)
             Text(
-              '- RM ${spent.toStringAsFixed(2)}',
+              '- $symbol ${spent.toStringAsFixed(2)}',
               style: TextStyle(
                 color: scheme.onSurface,
                 fontWeight: FontWeight.w700,
@@ -420,7 +434,7 @@ class _SearchSummaryBar extends StatelessWidget {
           if (spent > 0 && income > 0) const SizedBox(width: 10),
           if (income > 0)
             Text(
-              '+ RM ${income.toStringAsFixed(2)}',
+              '+ $symbol ${income.toStringAsFixed(2)}',
               style: TextStyle(
                 color: scheme.primary,
                 fontWeight: FontWeight.w700,
@@ -508,6 +522,7 @@ class _HistoryTile extends StatelessWidget {
     final swatchColor = isExpense ? category.color : scheme.primary;
     final amountColor = isExpense ? scheme.onSurface : scheme.primary;
     final sign = isExpense ? '-' : '+';
+    final symbol = currencySymbol(transaction.currency);
 
     return InkWell(
       onTap: onTap,
@@ -546,7 +561,7 @@ class _HistoryTile extends StatelessWidget {
                   ],
                   if (isExpense && transaction.reimbursableAmount > 0)
                     Text(
-                      'RM ${transaction.reimbursableAmount.toStringAsFixed(2)} owed back',
+                      '$symbol ${transaction.reimbursableAmount.toStringAsFixed(2)} owed back',
                       style: TextStyle(
                         color: scheme.primary,
                         fontSize: 11,
@@ -560,7 +575,7 @@ class _HistoryTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '$sign RM ${transaction.amount.toStringAsFixed(2)}',
+                  '$sign $symbol ${transaction.amount.toStringAsFixed(2)}',
                   style: TextStyle(
                     color: amountColor,
                     fontWeight: FontWeight.w700,

@@ -18,6 +18,7 @@ class TransactionModel {
   final EntryMethod entryMethod;
   final String? note;
   final double reimbursableAmount;
+  final String currency;
 
   double get netAmount => amount - reimbursableAmount;
 
@@ -33,6 +34,7 @@ class TransactionModel {
     required this.entryMethod,
     this.note,
     this.reimbursableAmount = 0,
+    this.currency = 'MYR',
   });
 
   factory TransactionModel.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -48,9 +50,12 @@ class TransactionModel {
           ? TransactionType.income
           : TransactionType.expense,
       transactionDate: (d['transactionDate'] as Timestamp).toDate(),
-      entryMethod: (d['entryMethod'] == 'OCR') ? EntryMethod.ocr : EntryMethod.manual,
+      entryMethod: (d['entryMethod'] == 'OCR')
+          ? EntryMethod.ocr
+          : EntryMethod.manual,
       note: d['note'] as String?,
       reimbursableAmount: (d['reimbursableAmount'] as num?)?.toDouble() ?? 0,
+      currency: d['currency'] as String? ?? 'MYR',
     );
   }
 
@@ -61,11 +66,14 @@ class TransactionModel {
       'categoryID': categoryID,
       'merchantName': merchantName,
       'amount': amount,
-      'transactionType': transactionType == TransactionType.income ? 'Income' : 'Expense',
+      'transactionType': transactionType == TransactionType.income
+          ? 'Income'
+          : 'Expense',
       'transactionDate': Timestamp.fromDate(transactionDate),
       'entryMethod': entryMethod == EntryMethod.ocr ? 'OCR' : 'Manual',
       'note': note,
       'reimbursableAmount': reimbursableAmount,
+      'currency': currency,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     };
@@ -80,6 +88,7 @@ class BudgetModel {
   final int budgetMonth;
   final int budgetYear;
   final double budgetLimit;
+  final String currency;
 
   BudgetModel({
     required this.id,
@@ -87,6 +96,7 @@ class BudgetModel {
     required this.budgetMonth,
     required this.budgetYear,
     required this.budgetLimit,
+    this.currency = 'MYR',
   });
 
   factory BudgetModel.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -97,6 +107,7 @@ class BudgetModel {
       budgetMonth: d['budgetMonth'] as int,
       budgetYear: d['budgetYear'] as int,
       budgetLimit: (d['budgetLimit'] as num).toDouble(),
+      currency: d['currency'] as String? ?? 'MYR',
     );
   }
 }

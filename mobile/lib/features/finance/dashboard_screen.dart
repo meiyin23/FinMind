@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../core/animated_counter.dart';
+import '../../core/currency.dart';
 import '../../core/tap_scale.dart';
 import '../auth/auth_repository.dart';
 import '../settings/settings_screen.dart';
@@ -46,111 +47,126 @@ class DashboardScreen extends StatelessWidget {
         children: [
           const _AmbientGlow(),
           SafeArea(
-            child: StreamBuilder<BudgetModel?>(
-              stream: repository.currentMonthBudget(),
-              builder: (context, budgetSnap) {
-                return StreamBuilder<List<TransactionModel>>(
-                  stream: repository.currentMonthTransactions(),
-                  builder: (context, txSnap) {
-                    final budget = budgetSnap.data;
-                    final transactions =
-                        txSnap.data ?? const <TransactionModel>[];
-                    final isLoading =
-                        budgetSnap.connectionState == ConnectionState.waiting ||
-                        txSnap.connectionState == ConnectionState.waiting;
+            child: StreamBuilder<String>(
+              stream: AuthRepository().homeCurrencyStream(),
+              builder: (context, currencySnap) {
+                final homeCurrency = currencySnap.data ?? 'MYR';
+                return StreamBuilder<BudgetModel?>(
+                  stream: repository.currentMonthBudget(),
+                  builder: (context, budgetSnap) {
+                    return StreamBuilder<List<TransactionModel>>(
+                      stream: repository.currentMonthTransactions(),
+                      builder: (context, txSnap) {
+                        final budget = budgetSnap.data;
+                        final transactions =
+                            txSnap.data ?? const <TransactionModel>[];
+                        final isLoading =
+                            budgetSnap.connectionState ==
+                                ConnectionState.waiting ||
+                            txSnap.connectionState == ConnectionState.waiting;
 
-                    final totalExpense = transactions
-                        .where(
-                          (t) => t.transactionType == TransactionType.expense,
-                        )
-                        .fold<double>(0, (sum, t) => sum + t.netAmount);
-                    final totalIncome = transactions
-                        .where(
-                          (t) => t.transactionType == TransactionType.income,
-                        )
-                        .fold<double>(0, (sum, t) => sum + t.amount);
-                    final netCashFlow = totalIncome - totalExpense;
+                        final totalExpense = transactions
+                            .where(
+                              (t) =>
+                                  t.transactionType == TransactionType.expense,
+                            )
+                            .fold<double>(0, (sum, t) => sum + t.netAmount);
+                        final totalIncome = transactions
+                            .where(
+                              (t) =>
+                                  t.transactionType == TransactionType.income,
+                            )
+                            .fold<double>(0, (sum, t) => sum + t.amount);
+                        final netCashFlow = totalIncome - totalExpense;
 
-                    final categoryTotals = <ExpenseCategory, double>{};
-                    for (final t in transactions) {
-                      if (t.transactionType != TransactionType.expense)
-                        continue;
-                      final cat = ExpenseCategory.fromId(t.categoryID);
-                      categoryTotals[cat] =
-                          (categoryTotals[cat] ?? 0) + t.netAmount;
-                    }
-                    final topCategories = categoryTotals.entries.toList()
-                      ..sort((a, b) => b.value.compareTo(a.value));
+                        final categoryTotals = <ExpenseCategory, double>{};
+                        for (final t in transactions) {
+                          if (t.transactionType != TransactionType.expense)
+                            continue;
+                          final cat = ExpenseCategory.fromId(t.categoryID);
+                          categoryTotals[cat] =
+                              (categoryTotals[cat] ?? 0) + t.netAmount;
+                        }
+                        final topCategories = categoryTotals.entries.toList()
+                          ..sort((a, b) => b.value.compareTo(a.value));
 
-                    var step = 0;
-                    return RefreshIndicator(
-                      onRefresh: () async {},
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-                        children: [
-                          _Header(user: user, scheme: scheme).revealed(step++),
-                          const SizedBox(height: 24),
-                          if (isLoading)
-                            _DashboardSkeleton(scheme: scheme)
-                          else ...[
-                            (budget == null
-                                    ? _SetBudgetCard(
-                                        repository: repository,
-                                        scheme: scheme,
-                                      )
-                                    : _BudgetCard(
-                                        budget: budget,
-                                        spent: totalExpense,
-                                        scheme: scheme,
-                                      ))
-                                .revealed(step++),
-                            const SizedBox(height: 16),
-                            _StatsRow(
-                              income: totalIncome,
-                              netCashFlow: netCashFlow,
-                              scheme: scheme,
-                            ).revealed(step++),
-                            const SizedBox(height: 24),
-                            _ShortcutsRow(scheme: scheme).revealed(step++),
-                            const SizedBox(height: 28),
-                            if (topCategories.isNotEmpty) ...[
-                              _SectionTitle(
-                                'Top categories this month',
-                                scheme: scheme,
-                              ),
-                              const SizedBox(height: 12),
-                              _TopCategories(
-                                entries: topCategories.take(3).toList(),
+                        var step = 0;
+                        return RefreshIndicator(
+                          onRefresh: () async {},
+                          child: ListView(
+                            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                            children: [
+                              _Header(
+                                user: user,
                                 scheme: scheme,
                               ).revealed(step++),
-                              const SizedBox(height: 28),
+                              const SizedBox(height: 24),
+                              if (isLoading)
+                                _DashboardSkeleton(scheme: scheme)
+                              else ...[
+                                (budget == null
+                                        ? _SetBudgetCard(
+                                            repository: repository,
+                                            scheme: scheme,
+                                            currencyCode: homeCurrency,
+                                          )
+                                        : _BudgetCard(
+                                            budget: budget,
+                                            spent: totalExpense,
+                                            scheme: scheme,
+                                          ))
+                                    .revealed(step++),
+                                const SizedBox(height: 16),
+                                _StatsRow(
+                                  income: totalIncome,
+                                  netCashFlow: netCashFlow,
+                                  scheme: scheme,
+                                  currencyCode: homeCurrency,
+                                ).revealed(step++),
+                                const SizedBox(height: 24),
+                                _ShortcutsRow(scheme: scheme).revealed(step++),
+                                const SizedBox(height: 28),
+                                if (topCategories.isNotEmpty) ...[
+                                  _SectionTitle(
+                                    'Top categories this month',
+                                    scheme: scheme,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _TopCategories(
+                                    entries: topCategories.take(3).toList(),
+                                    scheme: scheme,
+                                    currencyCode: homeCurrency,
+                                  ).revealed(step++),
+                                  const SizedBox(height: 28),
+                                ],
+                                _SectionTitle(
+                                  'Recent transactions',
+                                  scheme: scheme,
+                                  showLivePulse: true,
+                                  trailing: transactions.isEmpty
+                                      ? null
+                                      : TextButton(
+                                          onPressed: onSeeAllTransactions,
+                                          child: const Text('See all'),
+                                        ),
+                                ),
+                                const SizedBox(height: 8),
+                                if (transactions.isEmpty)
+                                  _EmptyTransactions(
+                                    scheme: scheme,
+                                  ).revealed(step++)
+                                else
+                                  ..._buildTransactionTiles(
+                                    context,
+                                    transactions.take(5).toList(),
+                                    scheme,
+                                    step++,
+                                  ),
+                              ],
                             ],
-                            _SectionTitle(
-                              'Recent transactions',
-                              scheme: scheme,
-                              showLivePulse: true,
-                              trailing: transactions.isEmpty
-                                  ? null
-                                  : TextButton(
-                                      onPressed: onSeeAllTransactions,
-                                      child: const Text('See all'),
-                                    ),
-                            ),
-                            const SizedBox(height: 8),
-                            if (transactions.isEmpty)
-                              _EmptyTransactions(
-                                scheme: scheme,
-                              ).revealed(step++)
-                            else
-                              ..._buildTransactionTiles(
-                                context,
-                                transactions.take(5).toList(),
-                                scheme,
-                                step++,
-                              ),
-                          ],
-                        ],
-                      ),
+                          ),
+                        );
+                      },
                     );
                   },
                 );
@@ -259,7 +275,12 @@ class _Header extends StatelessWidget {
 class _SetBudgetCard extends StatelessWidget {
   final FinanceRepository repository;
   final ColorScheme scheme;
-  const _SetBudgetCard({required this.repository, required this.scheme});
+  final String currencyCode;
+  const _SetBudgetCard({
+    required this.repository,
+    required this.scheme,
+    required this.currencyCode,
+  });
 
   Future<void> _promptSetBudget(BuildContext context) async {
     final controller = TextEditingController();
@@ -271,8 +292,8 @@ class _SetBudgetCard extends StatelessWidget {
           controller: controller,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Budget limit (MYR)',
+          decoration: InputDecoration(
+            labelText: 'Budget limit (${currencySymbol(currencyCode)})',
             hintText: 'e.g. 900',
           ),
         ),
@@ -292,7 +313,7 @@ class _SetBudgetCard extends StatelessWidget {
       ),
     );
     if (result != null && result > 0) {
-      await repository.setMonthlyBudgetLimit(result);
+      await repository.setMonthlyBudgetLimit(result, currency: currencyCode);
     }
   }
 
@@ -350,6 +371,7 @@ class _BudgetCard extends StatelessWidget {
         ? 0.0
         : (spent / budget.budgetLimit).clamp(0.0, 1.0);
     final textTheme = Theme.of(context).textTheme;
+    final symbol = currencySymbol(budget.currency);
 
     return StreamBuilder<bool>(
       stream: AuthRepository().budgetWarningAlertsEnabled(),
@@ -372,13 +394,14 @@ class _BudgetCard extends StatelessWidget {
             children: [
               AnimatedRM(
                 value: spent,
+                prefix: '$symbol ',
                 style: textTheme.headlineMedium?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
               ),
               const SizedBox(height: 2),
               Text(
-                'of RM ${budget.budgetLimit.toStringAsFixed(2)} budget',
+                'of $symbol ${budget.budgetLimit.toStringAsFixed(2)} budget',
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
@@ -400,7 +423,7 @@ class _BudgetCard extends StatelessWidget {
                       const SizedBox(width: 6),
                     ],
                     Text(
-                      'RM ${remaining.abs().toStringAsFixed(2)} over budget this month',
+                      '$symbol ${remaining.abs().toStringAsFixed(2)} over budget this month',
                       style: TextStyle(
                         color: showWarningStyle
                             ? scheme.error
@@ -414,7 +437,7 @@ class _BudgetCard extends StatelessWidget {
                 )
               else
                 Text(
-                  'RM ${remaining.toStringAsFixed(2)} left this month',
+                  '$symbol ${remaining.toStringAsFixed(2)} left this month',
                   style: TextStyle(color: scheme.onSurfaceVariant),
                 ),
             ],
@@ -429,10 +452,12 @@ class _StatsRow extends StatelessWidget {
   final double income;
   final double netCashFlow;
   final ColorScheme scheme;
+  final String currencyCode;
   const _StatsRow({
     required this.income,
     required this.netCashFlow,
     required this.scheme,
+    required this.currencyCode,
   });
 
   @override
@@ -445,6 +470,7 @@ class _StatsRow extends StatelessWidget {
             value: income,
             scheme: scheme,
             valueColor: scheme.primary,
+            currencyCode: currencyCode,
           ),
         ),
         const SizedBox(width: 12),
@@ -454,6 +480,7 @@ class _StatsRow extends StatelessWidget {
             value: netCashFlow,
             scheme: scheme,
             valueColor: netCashFlow >= 0 ? scheme.primary : scheme.error,
+            currencyCode: currencyCode,
           ),
         ),
       ],
@@ -466,16 +493,19 @@ class _StatTile extends StatelessWidget {
   final double value;
   final ColorScheme scheme;
   final Color valueColor;
+  final String currencyCode;
   const _StatTile({
     required this.label,
     required this.value,
     required this.scheme,
     required this.valueColor,
+    required this.currencyCode,
   });
 
   @override
   Widget build(BuildContext context) {
     final sign = value >= 0 ? '+' : '-';
+    final symbol = currencySymbol(currencyCode);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -496,7 +526,7 @@ class _StatTile extends StatelessWidget {
           const SizedBox(height: 6),
           AnimatedRM(
             value: value.abs(),
-            prefix: '$sign RM ',
+            prefix: '$sign $symbol ',
             style: TextStyle(
               color: valueColor,
               fontWeight: FontWeight.w800,
@@ -670,10 +700,16 @@ class _SectionTitle extends StatelessWidget {
 class _TopCategories extends StatelessWidget {
   final List<MapEntry<ExpenseCategory, double>> entries;
   final ColorScheme scheme;
-  const _TopCategories({required this.entries, required this.scheme});
+  final String currencyCode;
+  const _TopCategories({
+    required this.entries,
+    required this.scheme,
+    required this.currencyCode,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final symbol = currencySymbol(currencyCode);
     return Wrap(
       spacing: 10,
       runSpacing: 10,
@@ -690,7 +726,7 @@ class _TopCategories extends StatelessWidget {
               Icon(e.key.icon, size: 16, color: e.key.color),
               const SizedBox(width: 8),
               Text(
-                '${e.key.label} · RM ${e.value.toStringAsFixed(2)}',
+                '${e.key.label} · $symbol ${e.value.toStringAsFixed(2)}',
                 style: const TextStyle(
                   fontWeight: FontWeight.w600,
                   fontSize: 13,

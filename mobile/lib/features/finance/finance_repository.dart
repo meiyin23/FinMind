@@ -71,8 +71,15 @@ class FinanceRepository {
         .map((snap) => snap.docs.map(TransactionModel.fromDoc).toList());
   }
 
-  /// Creates or updates the current month's budget limit (FR-04a).
-  Future<void> setMonthlyBudgetLimit(double limit) async {
+  /// Creates or updates the current month's budget limit (FR-04a). The
+  /// currency is only stamped when a budget doc is first created for the
+  /// month — an existing budget keeps whatever currency it was created
+  /// with, since changing the home-currency preference mid-month must not
+  /// silently reinterpret an already-set limit.
+  Future<void> setMonthlyBudgetLimit(
+    double limit, {
+    String currency = 'MYR',
+  }) async {
     final now = DateTime.now();
     final existing = await _firestore
         .collection('budgets')
@@ -92,6 +99,7 @@ class FinanceRepository {
         'budgetMonth': now.month,
         'budgetYear': now.year,
         'budgetLimit': limit,
+        'currency': currency,
         'spentAmount': 0,
         'remainingAmount': limit,
         'createdAt': FieldValue.serverTimestamp(),
@@ -109,6 +117,7 @@ class FinanceRepository {
     EntryMethod entryMethod = EntryMethod.manual,
     DateTime? transactionDate,
     double reimbursableAmount = 0,
+    String currency = 'MYR',
   }) async {
     final date = transactionDate ?? DateTime.now();
     String? budgetID;
@@ -140,6 +149,7 @@ class FinanceRepository {
       reimbursableAmount: transactionType == TransactionType.expense
           ? reimbursableAmount
           : 0,
+      currency: currency,
     );
     await _firestore.collection('transactions').add(transaction.toMap());
   }

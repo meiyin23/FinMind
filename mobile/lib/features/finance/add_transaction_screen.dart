@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/api_client.dart';
+import '../../core/currency.dart';
 import '../../core/hero_icon_avatar.dart';
 import '../../core/segmented_toggle.dart';
 import '../../core/tap_scale.dart';
+import '../auth/auth_repository.dart';
 import 'batch_scan_review_screen.dart';
 import 'category.dart';
 import 'finance_repository.dart';
@@ -42,6 +44,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   bool _isFromScan = false;
   DateTime _selectedDate = DateTime.now();
   String? _errorMessage;
+  String _currencyCode = 'MYR';
 
   @override
   void initState() {
@@ -53,6 +56,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       _merchantController.text = existing.merchantName;
       _noteController.text = existing.note ?? '';
       _selectedDate = existing.transactionDate;
+      _currencyCode = existing.currency;
       if (!_isIncome) {
         _selectedCategory = ExpenseCategory.fromId(existing.categoryID);
         if (existing.reimbursableAmount > 0) {
@@ -60,6 +64,10 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               .toStringAsFixed(2);
         }
       }
+    } else {
+      AuthRepository().homeCurrencyStream().first.then((code) {
+        if (mounted) setState(() => _currencyCode = code);
+      });
     }
     _merchantFocusNode.addListener(() {
       if (!_merchantFocusNode.hasFocus) _suggestCategory();
@@ -139,6 +147,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         idToken: idToken!,
         fileBytes: bytes,
         filename: image.name,
+        fields: {'target_currency': _currencyCode},
       );
 
       _merchantController.text = (draft['merchant_name'] as String?) ?? '';
@@ -155,6 +164,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       setState(() {
         _isScanMode = false;
         _isFromScan = true;
+        _currencyCode = (draft['currency'] as String?) ?? _currencyCode;
         if (parsedDate != null) _selectedDate = parsedDate;
       });
 
@@ -174,7 +184,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Converted $originalCurrency $originalAmount to MYR at today\'s rate ($rate).',
+              'Converted $originalCurrency $originalAmount to $_currencyCode at today\'s rate ($rate).',
             ),
           ),
         );
@@ -218,6 +228,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         '/transactions/scan-batch',
         idToken: idToken!,
         files: files,
+        fields: {'target_currency': _currencyCode},
       );
       final results = (response['results'] as List)
           .cast<Map<String, dynamic>>();
@@ -316,6 +327,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           entryMethod: _isFromScan ? EntryMethod.ocr : EntryMethod.manual,
           transactionDate: _selectedDate,
           reimbursableAmount: _isIncome ? 0 : reimbursable,
+          currency: _currencyCode,
         );
       }
       if (mounted) Navigator.pop(context);
@@ -406,8 +418,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Amount (MYR)',
+                  decoration: InputDecoration(
+                    labelText: 'Amount (${currencySymbol(_currencyCode)})',
                     hintText: '0.00',
                   ),
                 ),

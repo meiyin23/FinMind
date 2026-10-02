@@ -96,6 +96,23 @@ class AuthRepository {
     }, SetOptions(merge: true));
   }
 
+  Stream<String> homeCurrencyStream() {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return Stream.value('MYR');
+    return _firestore
+        .collection('users')
+        .doc(uid)
+        .snapshots()
+        .map((doc) => doc.data()?['homeCurrency'] as String? ?? 'MYR');
+  }
+
+  Future<void> setHomeCurrency(String currencyCode) {
+    final uid = _auth.currentUser!.uid;
+    return _firestore.collection('users').doc(uid).set({
+      'homeCurrency': currencyCode,
+    }, SetOptions(merge: true));
+  }
+
   Future<String> getIdToken() async {
     final user = _auth.currentUser;
     if (user == null) {

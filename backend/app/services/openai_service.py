@@ -8,7 +8,7 @@ _client = OpenAI(api_key=settings.openai_api_key)
 
 VALID_CATEGORIES = [
     "food", "pets", "transport", "household", "apparel",
-    "beauty", "education", "gift", "sports", "others",
+    "beauty", "education", "gift", "sports", "entertainment", "others",
 ]
 
 _KEYWORD_CATEGORY_MAP = {
@@ -23,6 +23,10 @@ _KEYWORD_CATEGORY_MAP = {
     "school": "education", "course": "education", "coursera": "education",
     "gift": "gift",
     "gym": "sports", "decathlon": "sports",
+    "cinema": "entertainment", "gsc": "entertainment", "tgv": "entertainment",
+    "karting": "entertainment", "go-kart": "entertainment", "gokart": "entertainment",
+    "bowling": "entertainment", "arcade": "entertainment", "theme park": "entertainment",
+    "zoo": "entertainment", "karaoke": "entertainment", "movie": "entertainment",
 }
 
 
