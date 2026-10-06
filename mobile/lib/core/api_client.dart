@@ -7,7 +7,7 @@ String get backendBaseUrl {
   if (Platform.isAndroid) {
     return 'http://10.0.2.2:8000';
   }
-  return 'http://192.168.100.117:8000';
+  return 'http://192.168.100.28:8000';
 }
 
 class ApiClient {
@@ -21,6 +21,25 @@ class ApiClient {
     final response = await http.get(
       Uri.parse('$baseUrl$path'),
       headers: {'Authorization': 'Bearer $idToken'},
+    );
+    if (response.statusCode != 200) {
+      throw ApiException(response.statusCode, response.body);
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> post(
+    String path, {
+    required String idToken,
+    required Map<String, dynamic> body,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl$path'),
+      headers: {
+        'Authorization': 'Bearer $idToken',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode(body),
     );
     if (response.statusCode != 200) {
       throw ApiException(response.statusCode, response.body);

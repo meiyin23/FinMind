@@ -4,12 +4,13 @@ import '../../core/hero_icon_avatar.dart';
 import '../finance/add_transaction_screen.dart';
 import '../finance/dashboard_screen.dart';
 import '../finance/history_screen.dart';
+import '../forecast/forecast_chat_screen.dart';
 
 const kAddTransactionNavHeroTag = 'add-transaction-nav-hero';
 
 /// Persistent bottom navigation (Home / History / + / Ask AI / Groups) per
-/// the CP1 prototype. Only Home (Dashboard) is built so far — the other
-/// tabs are placeholders until their respective agents/weeks are built.
+/// the CP1 prototype. Groups (Group Pool Agent) remains a placeholder until
+/// that agent is built.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -31,7 +32,7 @@ class _MainShellState extends State<MainShell> {
           DashboardScreen(onSeeAllTransactions: () => setState(() => _index = 1)),
           const TransactionHistoryScreen(),
           const SizedBox.shrink(), // "+" has no page of its own
-          _PlaceholderTab(title: 'Spending Forecast', scheme: scheme),
+          const ForecastChatScreen(),
           _PlaceholderTab(title: 'Group Pool', scheme: scheme),
         ],
       ),

@@ -1,7 +1,7 @@
 import firebase_admin
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from firebase_admin import auth, credentials
+from firebase_admin import auth, credentials, firestore
 
 from app.core.config import settings
 
@@ -9,6 +9,8 @@ _bearer_scheme = HTTPBearer(auto_error=False)
 
 _cred = credentials.Certificate(settings.google_application_credentials)
 firebase_admin.initialize_app(_cred)
+
+firestore_client = firestore.client()
 
 
 async def verify_token(

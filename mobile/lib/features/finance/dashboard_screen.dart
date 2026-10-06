@@ -6,6 +6,7 @@ import '../../core/animated_counter.dart';
 import '../../core/currency.dart';
 import '../../core/tap_scale.dart';
 import '../auth/auth_repository.dart';
+import '../forecast/forecast_chat_screen.dart';
 import '../settings/settings_screen.dart';
 import 'add_transaction_screen.dart';
 import 'category.dart';
@@ -581,7 +582,9 @@ class _ShortcutsRow extends StatelessWidget {
             scheme: scheme,
             gradientColors: const [Color(0xFF17232C), Color(0xFF141E24)],
             lightGradientColors: const [Color(0xFFE3F0FA), Color(0xFFD3E5F5)],
-            onTap: () => _comingSoon(context, 'Ask FinMind'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ForecastChatScreen()),
+            ),
           ),
         ),
         const SizedBox(width: 10),
