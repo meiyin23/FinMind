@@ -93,23 +93,89 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Future<void> _editName() async {
+    final user = FirebaseAuth.instance.currentUser;
+    final controller = TextEditingController(text: user?.displayName ?? '');
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Edit Name'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Full name'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (newName == null || newName.isEmpty || newName == user?.displayName) {
+      return;
+    }
+    await user?.updateDisplayName(newName);
+    await user?.reload();
+    await _authRepository.updateFullName(newName);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _pickCurrency() async {
     final selected = await showModalBottomSheet<String>(
       context: context,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final c in supportedCurrencies)
-              ListTile(
-                title: Text('${c.code} — ${c.label}'),
-                trailing: Text(c.symbol),
-                selected: c.code == _currencyCode,
-                onTap: () => Navigator.pop(context, c.code),
-              ),
-          ],
-        ),
-      ),
+      isScrollControlled: true,
+      builder: (context) {
+        var query = '';
+        return SafeArea(
+          child: FractionallySizedBox(
+            heightFactor: 0.75,
+            child: StatefulBuilder(
+              builder: (context, setSheetState) {
+                final filtered = supportedCurrencies.where((c) {
+                  final q = query.toLowerCase();
+                  return c.code.toLowerCase().contains(q) ||
+                      c.label.toLowerCase().contains(q);
+                }).toList();
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                      child: TextField(
+                        autofocus: true,
+                        decoration: const InputDecoration(
+                          hintText: 'Search currency',
+                          prefixIcon: Icon(Icons.search_rounded),
+                        ),
+                        onChanged: (value) =>
+                            setSheetState(() => query = value),
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView(
+                        children: [
+                          for (final c in filtered)
+                            ListTile(
+                              title: Text('${c.code} — ${c.label}'),
+                              trailing: Text(c.symbol),
+                              selected: c.code == _currencyCode,
+                              onTap: () => Navigator.pop(context, c.code),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
     );
     if (selected != null && selected != _currencyCode) {
       await _authRepository.setHomeCurrency(selected);
@@ -174,6 +240,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           ),
                         ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _editName,
+                      icon: Icon(
+                        Icons.edit_rounded,
+                        size: 20,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ],

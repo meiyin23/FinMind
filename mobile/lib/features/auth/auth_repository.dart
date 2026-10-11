@@ -71,6 +71,13 @@ class AuthRepository {
     }, SetOptions(merge: true));
   }
 
+  Future<void> updateFullName(String name) {
+    final uid = _auth.currentUser!.uid;
+    return _firestore.collection('users').doc(uid).set({
+      'fullName': name,
+    }, SetOptions(merge: true));
+  }
+
   Stream<ThemeMode> themeModeStream() {
     final uid = _auth.currentUser?.uid;
     if (uid == null) return Stream.value(ThemeMode.system);

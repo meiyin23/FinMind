@@ -97,9 +97,13 @@ class DashboardScreen extends StatelessWidget {
                           child: ListView(
                             padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
                             children: [
-                              _Header(
-                                user: user,
-                                scheme: scheme,
+                              StreamBuilder<User?>(
+                                stream: FirebaseAuth.instance.userChanges(),
+                                initialData: user,
+                                builder: (context, userSnap) => _Header(
+                                  user: userSnap.data ?? user,
+                                  scheme: scheme,
+                                ),
                               ).revealed(step++),
                               const SizedBox(height: 24),
                               if (isLoading)
