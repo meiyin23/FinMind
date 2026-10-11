@@ -31,6 +31,8 @@ class ForecastResult {
   final double? remainingAfterPurchase;
   final double? projectedRemainingAtMonthEnd;
   final double? safeToSpend;
+  final double? dailyAllowance;
+  final int? daysRemaining;
   final double? estimatedPriceLow;
   final double? estimatedPriceHigh;
   final RiskLevel? riskLevel;
@@ -51,6 +53,8 @@ class ForecastResult {
     required this.remainingAfterPurchase,
     required this.projectedRemainingAtMonthEnd,
     required this.safeToSpend,
+    required this.dailyAllowance,
+    required this.daysRemaining,
     required this.estimatedPriceLow,
     required this.estimatedPriceHigh,
     required this.riskLevel,
@@ -75,6 +79,8 @@ class ForecastResult {
       projectedRemainingAtMonthEnd:
           (json['projected_remaining_at_month_end'] as num?)?.toDouble(),
       safeToSpend: (json['safe_to_spend'] as num?)?.toDouble(),
+      dailyAllowance: (json['daily_allowance'] as num?)?.toDouble(),
+      daysRemaining: json['days_remaining'] as int?,
       estimatedPriceLow: (json['estimated_price_low'] as num?)?.toDouble(),
       estimatedPriceHigh: (json['estimated_price_high'] as num?)?.toDouble(),
       riskLevel: json['risk_level'] == null

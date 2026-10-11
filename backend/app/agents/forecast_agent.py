@@ -32,6 +32,165 @@ def _net_expense_total(docs) -> float:
     return total
 
 
+def _compute_budget_pace(db: Client, uid: str, now: datetime) -> dict:
+    month_start, month_end = _month_bounds(now)
+    budget_docs = list(
+        db.collection("budgets")
+        .where(filter=FieldFilter("userID", "==", uid))
+        .where(filter=FieldFilter("budgetMonth", "==", now.month))
+        .where(filter=FieldFilter("budgetYear", "==", now.year))
+        .limit(1)
+        .stream()
+    )
+    budget_data = budget_docs[0].to_dict() if budget_docs else {}
+    budget_limit = float(budget_data.get("budgetLimit", 0))
+    currency = budget_data.get("currency", "MYR")
+
+    month_tx = list(
+        db.collection("transactions")
+        .where(filter=FieldFilter("userID", "==", uid))
+        .where(filter=FieldFilter("transactionDate", ">=", month_start))
+        .where(filter=FieldFilter("transactionDate", "<", month_end))
+        .stream()
+    )
+    spent_so_far = _net_expense_total(month_tx)
+
+    window_start = now - timedelta(days=MIN_HISTORY_DAYS)
+    history_tx = list(
+        db.collection("transactions")
+        .where(filter=FieldFilter("userID", "==", uid))
+        .where(filter=FieldFilter("transactionDate", ">=", window_start))
+        .stream()
+    )
+    earliest_tx = list(
+        db.collection("transactions")
+        .where(filter=FieldFilter("userID", "==", uid))
+        .order_by("transactionDate")
+        .limit(1)
+        .stream()
+    )
+    if earliest_tx:
+        earliest_date = earliest_tx[0].to_dict()["transactionDate"]
+        days_of_history = min(MIN_HISTORY_DAYS, max(1, (now - earliest_date).days))
+    else:
+        days_of_history = 0
+
+    history_spend = _net_expense_total(history_tx)
+    insufficient_history = days_of_history < MIN_HISTORY_DAYS
+
+    days_elapsed_this_month = max(1, now.day)
+    if days_elapsed_this_month >= 3:
+        avg_daily_spend = spent_so_far / days_elapsed_this_month
+    elif days_of_history > 0:
+        avg_daily_spend = history_spend / days_of_history
+    else:
+        avg_daily_spend = spent_so_far / days_elapsed_this_month
+
+    days_in_month = (month_end - month_start).days
+    days_remaining = max(0, days_in_month - now.day)
+
+    return {
+        "budget_limit": budget_limit,
+        "currency": currency,
+        "spent_so_far": spent_so_far,
+        "avg_daily_spend": avg_daily_spend,
+        "days_remaining": days_remaining,
+        "insufficient_history": insufficient_history,
+        "days_of_history": days_of_history,
+    }
+
+
+def _risk_level(budget_limit: float, projected_remaining: float) -> str:
+    if budget_limit <= 0:
+        return "Caution"
+    if projected_remaining < 0:
+        return "Over Budget"
+    if projected_remaining >= SAFE_THRESHOLD_RATIO * budget_limit:
+        return "Safe"
+    return "Caution"
+
+
+def _remaining_and_daily_allowance(pace: dict) -> tuple[float, float]:
+    remaining_budget = pace["budget_limit"] - pace["spent_so_far"]
+    days_remaining = pace["days_remaining"]
+    daily_allowance = remaining_budget / days_remaining if days_remaining > 0 else remaining_budget
+    return remaining_budget, daily_allowance
+
+
+def _handle_advice_query(db: Client, uid: str, now: datetime, question: str) -> dict:
+    pace = _compute_budget_pace(db, uid, now)
+    remaining_budget, daily_allowance = _remaining_and_daily_allowance(pace)
+    risk_level = _risk_level(pace["budget_limit"], remaining_budget)
+
+    try:
+        explanation = openai_service.generate_advice_response(
+            question=question,
+            remaining_budget=remaining_budget,
+            daily_allowance=max(0.0, daily_allowance),
+            days_remaining=pace["days_remaining"],
+            risk_level=risk_level,
+            currency=pace["currency"],
+        )
+    except Exception as e:
+        raise ForecastUnavailableError("OpenAI is currently unavailable.") from e
+
+    return {
+        "intent": "advice",
+        "currency": pace["currency"],
+        "purchase_amount": None,
+        "purchase_description": None,
+        "budget_limit": None,
+        "remaining_after_purchase": None,
+        "projected_remaining_at_month_end": None,
+        "safe_to_spend": None,
+        "daily_allowance": None,
+        "days_remaining": None,
+        "estimated_price_low": None,
+        "estimated_price_high": None,
+        "risk_level": None,
+        "explanation": explanation,
+        "insufficient_history": None,
+        "days_of_history_available": None,
+    }
+
+
+def _handle_headroom_query(db: Client, uid: str, now: datetime, question: str) -> dict:
+    pace = _compute_budget_pace(db, uid, now)
+    remaining_budget, daily_allowance = _remaining_and_daily_allowance(pace)
+    risk_level = _risk_level(pace["budget_limit"], remaining_budget)
+
+    try:
+        explanation = openai_service.generate_headroom_explanation(
+            question=question,
+            remaining_budget=remaining_budget,
+            daily_allowance=max(0.0, daily_allowance),
+            days_remaining=pace["days_remaining"],
+            risk_level=risk_level,
+            currency=pace["currency"],
+        )
+    except Exception as e:
+        raise ForecastUnavailableError("OpenAI is currently unavailable.") from e
+
+    return {
+        "intent": "forecast",
+        "purchase_amount": None,
+        "purchase_description": None,
+        "currency": pace["currency"],
+        "budget_limit": round(pace["budget_limit"], 2),
+        "remaining_after_purchase": None,
+        "projected_remaining_at_month_end": None,
+        "safe_to_spend": round(max(0.0, remaining_budget), 2),
+        "daily_allowance": round(max(0.0, daily_allowance), 2),
+        "days_remaining": pace["days_remaining"],
+        "estimated_price_low": None,
+        "estimated_price_high": None,
+        "risk_level": risk_level,
+        "explanation": explanation,
+        "insufficient_history": None,
+        "days_of_history_available": None,
+    }
+
+
 def _handle_stats_query(db: Client, uid: str, now: datetime, question: str, extracted: dict) -> dict:
     category_hint = extracted.get("category_hint")
     if category_hint not in openai_service.VALID_CATEGORIES:
@@ -110,8 +269,11 @@ def query_forecast(db: Client, uid: str, question: str) -> dict:
     except Exception as e:
         raise ForecastUnavailableError("OpenAI is currently unavailable.") from e
 
-    if extracted.get("intent") == "stats":
+    intent = extracted.get("intent")
+    if intent == "stats":
         return _handle_stats_query(db, uid, now, question, extracted)
+    if intent == "advice":
+        return _handle_advice_query(db, uid, now, question)
 
     amount = extracted.get("amount")
     purchase_amount = float(amount) if amount is not None else None
@@ -121,68 +283,19 @@ def query_forecast(db: Client, uid: str, question: str) -> dict:
     estimated_price_low = float(estimated_min) if estimated_min is not None else None
     estimated_price_high = float(estimated_max) if estimated_max is not None else None
 
-    month_start, month_end = _month_bounds(now)
-    budget_docs = list(
-        db.collection("budgets")
-        .where(filter=FieldFilter("userID", "==", uid))
-        .where(filter=FieldFilter("budgetMonth", "==", now.month))
-        .where(filter=FieldFilter("budgetYear", "==", now.year))
-        .limit(1)
-        .stream()
-    )
-    budget_data = budget_docs[0].to_dict() if budget_docs else {}
-    budget_limit = float(budget_data.get("budgetLimit", 0))
-    currency = budget_data.get("currency", "MYR")
+    if purchase_amount is None and estimated_price_high is None:
+        return _handle_headroom_query(db, uid, now, question)
 
-    month_tx = list(
-        db.collection("transactions")
-        .where(filter=FieldFilter("userID", "==", uid))
-        .where(filter=FieldFilter("transactionDate", ">=", month_start))
-        .where(filter=FieldFilter("transactionDate", "<", month_end))
-        .stream()
-    )
-    spent_so_far = _net_expense_total(month_tx)
+    pace = _compute_budget_pace(db, uid, now)
+    budget_limit = pace["budget_limit"]
+    currency = pace["currency"]
+    spent_so_far = pace["spent_so_far"]
+    avg_daily_spend = pace["avg_daily_spend"]
+    days_remaining = pace["days_remaining"]
+    insufficient_history = pace["insufficient_history"]
+    days_of_history = pace["days_of_history"]
 
-    window_start = now - timedelta(days=MIN_HISTORY_DAYS)
-    history_tx = list(
-        db.collection("transactions")
-        .where(filter=FieldFilter("userID", "==", uid))
-        .where(filter=FieldFilter("transactionDate", ">=", window_start))
-        .stream()
-    )
-    earliest_tx = list(
-        db.collection("transactions")
-        .where(filter=FieldFilter("userID", "==", uid))
-        .order_by("transactionDate")
-        .limit(1)
-        .stream()
-    )
-    if earliest_tx:
-        earliest_date = earliest_tx[0].to_dict()["transactionDate"]
-        days_of_history = min(MIN_HISTORY_DAYS, max(1, (now - earliest_date).days))
-    else:
-        days_of_history = 0
-
-    history_spend = _net_expense_total(history_tx)
-    insufficient_history = days_of_history < MIN_HISTORY_DAYS
-
-    days_elapsed_this_month = max(1, now.day)
-    if days_elapsed_this_month >= 3:
-        avg_daily_spend = spent_so_far / days_elapsed_this_month
-    elif days_of_history > 0:
-        avg_daily_spend = history_spend / days_of_history
-    else:
-        avg_daily_spend = spent_so_far / days_elapsed_this_month
-
-    days_in_month = (month_end - month_start).days
-    days_remaining = max(0, days_in_month - now.day)
-
-    if purchase_amount is not None:
-        effective_purchase = purchase_amount
-    elif estimated_price_high is not None:
-        effective_purchase = estimated_price_high
-    else:
-        effective_purchase = 0.0
+    effective_purchase = purchase_amount if purchase_amount is not None else estimated_price_high
 
     remaining_after_purchase = (budget_limit - spent_so_far) - effective_purchase
     projected_month_end_spend = (
@@ -190,17 +303,12 @@ def query_forecast(db: Client, uid: str, question: str) -> dict:
     )
     projected_remaining_at_month_end = budget_limit - projected_month_end_spend
 
-    if budget_limit <= 0:
-        risk_level = "Caution"
-    elif projected_remaining_at_month_end < 0:
-        risk_level = "Over Budget"
-    elif projected_remaining_at_month_end >= SAFE_THRESHOLD_RATIO * budget_limit:
-        risk_level = "Safe"
-    else:
-        risk_level = "Caution"
+    risk_level = _risk_level(budget_limit, projected_remaining_at_month_end)
 
-    is_pure_headroom_query = purchase_amount is None and estimated_price_high is None
-    safe_to_spend = max(0.0, projected_remaining_at_month_end) if is_pure_headroom_query else None
+    baseline_projected_remaining = projected_remaining_at_month_end + effective_purchase
+    purchase_is_deciding_factor = (
+        projected_remaining_at_month_end < 0 and baseline_projected_remaining >= 0
+    )
 
     try:
         if purchase_amount is not None:
@@ -210,11 +318,13 @@ def query_forecast(db: Client, uid: str, question: str) -> dict:
                 purchase_description=purchase_description or "this purchase",
                 remaining_after_purchase=remaining_after_purchase,
                 projected_remaining_at_month_end=projected_remaining_at_month_end,
+                baseline_projected_remaining=baseline_projected_remaining,
+                purchase_is_deciding_factor=purchase_is_deciding_factor,
                 risk_level=risk_level,
                 currency=currency,
                 insufficient_history=insufficient_history,
             )
-        elif estimated_price_high is not None:
+        else:
             explanation = openai_service.generate_estimated_price_explanation(
                 question=question,
                 purchase_description=purchase_description or "this item",
@@ -222,15 +332,8 @@ def query_forecast(db: Client, uid: str, question: str) -> dict:
                 estimated_price_high=estimated_price_high,
                 remaining_after_purchase=remaining_after_purchase,
                 projected_remaining_at_month_end=projected_remaining_at_month_end,
-                risk_level=risk_level,
-                currency=currency,
-                insufficient_history=insufficient_history,
-            )
-        else:
-            explanation = openai_service.generate_headroom_explanation(
-                question=question,
-                safe_to_spend=safe_to_spend,
-                projected_remaining_at_month_end=projected_remaining_at_month_end,
+                baseline_projected_remaining=baseline_projected_remaining,
+                purchase_is_deciding_factor=purchase_is_deciding_factor,
                 risk_level=risk_level,
                 currency=currency,
                 insufficient_history=insufficient_history,
@@ -244,13 +347,11 @@ def query_forecast(db: Client, uid: str, question: str) -> dict:
         "purchase_description": purchase_description,
         "currency": currency,
         "budget_limit": round(budget_limit, 2),
-        "remaining_after_purchase": (
-            round(remaining_after_purchase, 2)
-            if not is_pure_headroom_query
-            else None
-        ),
+        "remaining_after_purchase": round(remaining_after_purchase, 2),
         "projected_remaining_at_month_end": round(projected_remaining_at_month_end, 2),
-        "safe_to_spend": round(safe_to_spend, 2) if safe_to_spend is not None else None,
+        "safe_to_spend": None,
+        "daily_allowance": None,
+        "days_remaining": None,
         "estimated_price_low": (
             round(estimated_price_low, 2) if estimated_price_low is not None else None
         ),

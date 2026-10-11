@@ -68,7 +68,11 @@ class _ForecastChatScreenState extends State<ForecastChatScreen> {
       final result = await _repository.query(question);
       setState(() {
         _messages.add(
-          _ChatMessage(isUser: false, text: result.explanation, result: result),
+          _ChatMessage(
+            isUser: false,
+            text: result.explanation,
+            result: result.intent == 'advice' ? null : result,
+          ),
         );
       });
     } on ForecastUnavailableException catch (e) {
@@ -330,10 +334,14 @@ class _ForecastResultCard extends StatelessWidget {
     final (color, label) = _riskStyle();
     final symbol = currencySymbol(result.currency);
     final budgetLimit = result.budgetLimit!;
-    final projectedRemaining = result.projectedRemainingAtMonthEnd!;
+    final isHeadroom =
+        result.purchaseAmount == null && result.estimatedPriceHigh == null;
+    final referenceRemaining = isHeadroom
+        ? result.safeToSpend!
+        : result.projectedRemainingAtMonthEnd!;
     final fraction = budgetLimit <= 0
         ? 1.0
-        : ((budgetLimit - projectedRemaining) / budgetLimit).clamp(0.0, 1.0);
+        : ((budgetLimit - referenceRemaining) / budgetLimit).clamp(0.0, 1.0);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -400,17 +408,25 @@ class _ForecastResultCard extends StatelessWidget {
                   '$symbol ${result.remainingAfterPurchase!.toStringAsFixed(2)}',
               scheme: scheme,
             ),
-          ] else
+          ] else ...[
             _StatRow(
-              label: 'Safe to spend',
+              label: 'Remaining this month',
               value: '$symbol ${result.safeToSpend!.toStringAsFixed(2)}',
               scheme: scheme,
             ),
-          _StatRow(
-            label: 'Left by month end',
-            value: '$symbol ${projectedRemaining.toStringAsFixed(2)}',
-            scheme: scheme,
-          ),
+            _StatRow(
+              label: 'Daily allowance',
+              value: '$symbol ${result.dailyAllowance!.toStringAsFixed(2)}/day',
+              scheme: scheme,
+            ),
+          ],
+          if (!isHeadroom)
+            _StatRow(
+              label: 'Left by month end',
+              value:
+                  '$symbol ${result.projectedRemainingAtMonthEnd!.toStringAsFixed(2)}',
+              scheme: scheme,
+            ),
           const SizedBox(height: 8),
           Text(
             explanation,

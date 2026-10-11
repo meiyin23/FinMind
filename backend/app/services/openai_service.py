@@ -119,8 +119,12 @@ def extract_purchase_query(question: str) -> dict:
         '- "stats": asking a factual question about their own past spending (e.g. '
         '"what is my average spending on X", "how much do I usually spend per week", '
         '"what\'s my biggest expense category") — NOT asking about a future purchase.\n'
-        '- "headroom": too generic to be either of the above (e.g. just "how much can '
-        'I still spend this month").\n\n'
+        '- "advice": asking for a suggestion or recommendation rather than a specific '
+        'affordability check or a factual stats question (e.g. "what can I eat on my '
+        'current budget", "any tips to save money this month", "should I cut back on '
+        'something").\n'
+        '- "headroom": too generic to be any of the above (e.g. just "how much can I '
+        'still spend this month").\n\n'
         "For `purchase_check`: if an amount is explicitly stated or clearly implied by "
         "a number in the question, set `amount` to that exact number — never adjust "
         "it. If no amount is stated but the question names a specific real-world item, "
@@ -148,6 +152,27 @@ def extract_purchase_query(question: str) -> dict:
     return json.loads(response.choices[0].message.content)
 
 
+def _attribution_note(
+    *, currency: str, baseline_projected_remaining: float, purchase_is_deciding_factor: bool, risk_level: str
+) -> str:
+    if risk_level == "Over Budget" and not purchase_is_deciding_factor:
+        return (
+            "- Important: even WITHOUT this specific purchase, the projection would "
+            f"already be {currency} {baseline_projected_remaining:.2f} at month end "
+            "— so this purchase is not the cause of the over-budget risk. Do NOT "
+            "tell the user to skip or hold off on this specific item for that "
+            "reason; instead note that their overall spending pace this month is "
+            "what's driving the risk.\n"
+        )
+    if purchase_is_deciding_factor:
+        return (
+            "- This purchase itself is what tips the projection into risk "
+            "territory (it would be fine without it) — it's reasonable to "
+            "suggest reconsidering it specifically.\n"
+        )
+    return ""
+
+
 def generate_forecast_explanation(
     *,
     question: str,
@@ -155,6 +180,8 @@ def generate_forecast_explanation(
     purchase_description: str,
     remaining_after_purchase: float,
     projected_remaining_at_month_end: float,
+    baseline_projected_remaining: float,
+    purchase_is_deciding_factor: bool,
     risk_level: str,
     currency: str,
     insufficient_history: bool,
@@ -167,6 +194,12 @@ def generate_forecast_explanation(
         "history, so treat it as a rough estimate.\n"
         if insufficient_history
         else ""
+    )
+    attribution = _attribution_note(
+        currency=currency,
+        baseline_projected_remaining=baseline_projected_remaining,
+        purchase_is_deciding_factor=purchase_is_deciding_factor,
+        risk_level=risk_level,
     )
     prompt = (
         "You are a budgeting assistant inside a personal finance app. A user asked: "
@@ -181,6 +214,7 @@ def generate_forecast_explanation(
         "- Projected remaining budget at month end, accounting for typical spending "
         f"pace: {currency} {projected_remaining_at_month_end:.2f}\n"
         f"- Risk level: {risk_level}\n"
+        f"{attribution}"
         f"{note}\n"
         "Respond with a single plain-text sentence only — no JSON, no markdown, no "
         "numbers repeated from above."
@@ -201,6 +235,8 @@ def generate_estimated_price_explanation(
     estimated_price_high: float,
     remaining_after_purchase: float,
     projected_remaining_at_month_end: float,
+    baseline_projected_remaining: float,
+    purchase_is_deciding_factor: bool,
     risk_level: str,
     currency: str,
     insufficient_history: bool,
@@ -215,6 +251,12 @@ def generate_estimated_price_explanation(
         "history, so treat it as a rough estimate.\n"
         if insufficient_history
         else ""
+    )
+    attribution = _attribution_note(
+        currency=currency,
+        baseline_projected_remaining=baseline_projected_remaining,
+        purchase_is_deciding_factor=purchase_is_deciding_factor,
+        risk_level=risk_level,
     )
     prompt = (
         "You are a budgeting assistant inside a personal finance app. A user asked: "
@@ -232,6 +274,7 @@ def generate_estimated_price_explanation(
         "- Projected remaining budget at month end at that price: "
         f"{currency} {projected_remaining_at_month_end:.2f}\n"
         f"- Risk level: {risk_level}\n"
+        f"{attribution}"
         f"{note}\n"
         "Respond with a single plain-text sentence only — no JSON, no markdown, no "
         "numbers repeated from above."
@@ -262,11 +305,13 @@ def generate_stats_explanation(
         "You are a budgeting assistant inside a personal finance app. A user asked: "
         f'"{question}"\n\n'
         "The app already computed the real answer from their own transaction "
-        f"history: their average {category_label} expense is {currency} "
-        f"{average_amount:.2f}, based on {transaction_count} transaction(s) over the "
-        f"last {window_days} day(s). Do not recalculate or restate this exact number "
-        "in a different form — just answer their question directly in ONE short, "
-        "plain-language sentence (max ~20 words), stating the average clearly.\n\n"
+        f"history: their average {category_label} expense PER TRANSACTION is "
+        f"{currency} {average_amount:.2f} (total spent divided by "
+        f"{transaction_count} transaction(s) over the last {window_days} day(s) — "
+        "NOT a daily average). Do not recalculate or restate this exact number in a "
+        "different form — just answer their question directly in ONE short, "
+        "plain-language sentence (max ~20 words), making clear this is a per-"
+        "transaction average.\n\n"
         "Respond with a single plain-text sentence only — no JSON, no markdown."
     )
     response = _client.chat.completions.create(
@@ -277,40 +322,74 @@ def generate_stats_explanation(
     return (response.choices[0].message.content or "").strip()
 
 
+def generate_advice_response(
+    *,
+    question: str,
+    remaining_budget: float,
+    daily_allowance: float,
+    days_remaining: int,
+    risk_level: str,
+    currency: str,
+) -> str:
+    """Generates a conversational suggestion/recommendation (e.g. "what can
+    I eat on my budget?", "any tips to save money?"). Grounded in the user's
+    real, deterministically-computed budget figures, but rendered as a plain
+    chat reply rather than a structured forecast card — there's no single
+    purchase or risk verdict to show for this kind of question."""
+    prompt = (
+        "You are a budgeting assistant inside a personal finance app. A user asked for "
+        f'a suggestion: "{question}"\n\n'
+        "For context, here is their real current budget situation this month (computed "
+        "by the app, not by you):\n"
+        f"- Remaining budget this month: {currency} {remaining_budget:.2f}\n"
+        f"- Days left in the month: {days_remaining}\n"
+        f"- Safe daily spending allowance for the rest of the month: {currency} "
+        f"{daily_allowance:.2f}/day\n"
+        f"- Risk level: {risk_level}\n\n"
+        "Give a short, practical, encouraging suggestion that responds to what they "
+        "asked. Make it feel personal and specific to THEIR situation by naturally "
+        "working in at least one concrete figure from above (e.g. their daily "
+        "allowance or days remaining) — do not give generic, templated-sounding "
+        "advice that could apply to anyone. If they're over budget, lean toward "
+        "low-cost or no-cost suggestions. Keep it to 1-2 short sentences. Do not "
+        "invent specific prices or claim to know what food/items they have.\n\n"
+        "Respond with plain text only — no JSON, no markdown."
+    )
+    response = _client.chat.completions.create(
+        model=settings.openai_model,
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.5,
+    )
+    return (response.choices[0].message.content or "").strip()
+
+
 def generate_headroom_explanation(
     *,
     question: str,
-    safe_to_spend: float,
-    projected_remaining_at_month_end: float,
+    remaining_budget: float,
+    daily_allowance: float,
+    days_remaining: int,
     risk_level: str,
     currency: str,
-    insufficient_history: bool,
 ) -> str:
     """Generates a plain-language explanation for a question that didn't
     state a specific purchase amount (e.g. "how much can I still spend?").
     The figures are computed deterministically by forecast_agent — this call
     only phrases them, it never recalculates."""
-    note = (
-        "- Note: this projection is based on fewer than 30 days of transaction "
-        "history, so treat it as a rough estimate.\n"
-        if insufficient_history
-        else ""
-    )
     prompt = (
         "You are a budgeting assistant inside a personal finance app. A user asked: "
         f'"{question}"\n\n'
-        "They didn't mention a specific purchase amount, so the app computed how "
-        "much they can still safely spend this month without going over budget, "
-        "based on their current spending pace. The figures below will be shown "
+        "They didn't mention a specific purchase amount, so the app computed their "
+        "remaining budget for the month and divided it evenly across the days left, "
+        "to give a simple daily spending allowance. The figures below will be shown "
         "separately as numbers — do not restate the numbers or recalculate "
         "anything. Just give ONE short, plain-language takeaway sentence (max ~15 "
-        "words), in an encouraging but honest tone:\n"
-        f"- Safe amount still available to spend this month: {currency} "
-        f"{safe_to_spend:.2f}\n"
-        "- Projected remaining budget at month end if no more is spent: "
-        f"{currency} {projected_remaining_at_month_end:.2f}\n"
-        f"- Risk level: {risk_level}\n"
-        f"{note}\n"
+        "words), in an encouraging but honest tone, that references the daily "
+        "allowance:\n"
+        f"- Remaining budget this month: {currency} {remaining_budget:.2f}\n"
+        f"- Days left in the month: {days_remaining}\n"
+        f"- Safe daily spending allowance: {currency} {daily_allowance:.2f}/day\n"
+        f"- Risk level: {risk_level}\n\n"
         "Respond with a single plain-text sentence only — no JSON, no markdown, no "
         "numbers repeated from above."
     )
