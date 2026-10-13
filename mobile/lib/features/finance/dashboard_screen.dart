@@ -118,6 +118,7 @@ class DashboardScreen extends StatelessWidget {
                                         : _BudgetCard(
                                             budget: budget,
                                             spent: totalExpense,
+                                            categoryTotals: categoryTotals,
                                             scheme: scheme,
                                           ))
                                     .revealed(step++),
@@ -361,10 +362,12 @@ class _SetBudgetCard extends StatelessWidget {
 class _BudgetCard extends StatelessWidget {
   final BudgetModel budget;
   final double spent;
+  final Map<ExpenseCategory, double> categoryTotals;
   final ColorScheme scheme;
   const _BudgetCard({
     required this.budget,
     required this.spent,
+    required this.categoryTotals,
     required this.scheme,
   });
 
@@ -377,6 +380,12 @@ class _BudgetCard extends StatelessWidget {
         : (spent / budget.budgetLimit).clamp(0.0, 1.0);
     final textTheme = Theme.of(context).textTheme;
     final symbol = currencySymbol(budget.currency);
+    final sortedCategories = categoryTotals.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final totalCategorySpent = categoryTotals.values.fold<double>(
+      0,
+      (sum, v) => sum + v,
+    );
 
     return StreamBuilder<bool>(
       stream: AuthRepository().budgetWarningAlertsEnabled(),
@@ -410,11 +419,21 @@ class _BudgetCard extends StatelessWidget {
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
-              _ShimmerBar(
+              _CategoryBreakdownBar(
                 progress: progress,
-                color: showWarningStyle ? scheme.error : scheme.primary,
+                sortedCategories: sortedCategories,
+                totalSpent: totalCategorySpent,
                 backgroundColor: scheme.surface,
+                isOverBudget: showWarningStyle,
+                scheme: scheme,
               ),
+              if (sortedCategories.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _CategoryLegend(
+                  sortedCategories: sortedCategories,
+                  scheme: scheme,
+                ),
+              ],
               const SizedBox(height: 10),
               if (isOverBudget)
                 Row(
@@ -449,6 +468,41 @@ class _BudgetCard extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _CategoryLegend extends StatelessWidget {
+  final List<MapEntry<ExpenseCategory, double>> sortedCategories;
+  final ColorScheme scheme;
+  const _CategoryLegend({required this.sortedCategories, required this.scheme});
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 12,
+      runSpacing: 6,
+      children: [
+        for (final entry in sortedCategories)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: entry.key.color,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                entry.key.label,
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+      ],
     );
   }
 }
@@ -828,89 +882,110 @@ class _AmbientGlowState extends State<_AmbientGlow>
   }
 }
 
-/// A subtle light sweep that continuously loops across the filled portion
-/// of the budget progress bar, for a glossy/premium feel.
-class _ShimmerBar extends StatefulWidget {
+/// Budget progress bar, Apple-Storage-style: segmented by category (each
+/// segment's width proportional to that category's share of this month's
+/// spending), with a pulsing glow around the bar — green while within
+/// budget, red once exceeded (gated on the same budget-warning-alerts
+/// toggle as the rest of the card's warning styling).
+class _CategoryBreakdownBar extends StatefulWidget {
   final double progress;
-  final Color color;
+  final List<MapEntry<ExpenseCategory, double>> sortedCategories;
+  final double totalSpent;
   final Color backgroundColor;
-  const _ShimmerBar({
+  final bool isOverBudget;
+  final ColorScheme scheme;
+  const _CategoryBreakdownBar({
     required this.progress,
-    required this.color,
+    required this.sortedCategories,
+    required this.totalSpent,
     required this.backgroundColor,
+    required this.isOverBudget,
+    required this.scheme,
   });
 
   @override
-  State<_ShimmerBar> createState() => _ShimmerBarState();
+  State<_CategoryBreakdownBar> createState() => _CategoryBreakdownBarState();
 }
 
-class _ShimmerBarState extends State<_ShimmerBar>
+class _CategoryBreakdownBarState extends State<_CategoryBreakdownBar>
     with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(
+  static const _totalFlexUnits = 100000;
+
+  late final _glowController = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 2),
-  )..repeat();
+  )..repeat(reverse: true);
 
   @override
   void dispose() {
-    _controller.dispose();
+    _glowController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: SizedBox(
-        height: 10,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: widget.progress),
-                duration: const Duration(milliseconds: 900),
-                curve: Curves.easeOutCubic,
-                builder: (context, animatedProgress, _) {
-                  return LinearProgressIndicator(
-                    value: animatedProgress,
-                    minHeight: 10,
-                    backgroundColor: widget.backgroundColor,
-                    color: widget.color,
-                  );
-                },
+    final glowColor = widget.isOverBudget
+        ? widget.scheme.error
+        : widget.scheme.primary;
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: widget.progress),
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeOutCubic,
+      builder: (context, animatedProgress, _) {
+        final segments = <(Color, int)>[];
+        if (widget.totalSpent > 0 && animatedProgress > 0) {
+          for (final entry in widget.sortedCategories) {
+            if (entry.value <= 0) continue;
+            final fraction =
+                (entry.value / widget.totalSpent) * animatedProgress;
+            final flex = (fraction * _totalFlexUnits).round();
+            if (flex > 0) segments.add((entry.key.color, flex));
+          }
+        }
+        final usedFlex = segments.fold<int>(0, (sum, s) => sum + s.$2);
+        final trackFlex = (_totalFlexUnits - usedFlex).clamp(
+          0,
+          _totalFlexUnits,
+        );
+
+        return AnimatedBuilder(
+          animation: _glowController,
+          builder: (context, _) {
+            final glowT = Curves.easeInOut.transform(_glowController.value);
+            return Container(
+              height: 10,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                boxShadow: [
+                  BoxShadow(
+                    color: glowColor.withValues(alpha: 0.35 + glowT * 0.35),
+                    blurRadius: 6 + glowT * 6,
+                    spreadRadius: 0.5 + glowT * 0.5,
+                  ),
+                ],
               ),
-            ),
-            Positioned.fill(
-              child: FractionallySizedBox(
-                alignment: Alignment.centerLeft,
-                widthFactor: widget.progress.clamp(0.0, 1.0),
-                child: AnimatedBuilder(
-                  animation: _controller,
-                  builder: (context, _) {
-                    return ShaderMask(
-                      blendMode: BlendMode.srcATop,
-                      shaderCallback: (rect) {
-                        final dx = (_controller.value * 2) - 0.5;
-                        return LinearGradient(
-                          colors: [
-                            Colors.white.withValues(alpha: 0),
-                            Colors.white.withValues(alpha: 0.35),
-                            Colors.white.withValues(alpha: 0),
-                          ],
-                          stops: const [0.35, 0.5, 0.65],
-                          begin: Alignment(dx - 0.3, 0),
-                          end: Alignment(dx + 0.3, 0),
-                        ).createShader(rect);
-                      },
-                      child: Container(color: widget.color),
-                    );
-                  },
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Row(
+                  children: [
+                    for (final (color, flex) in segments)
+                      Expanded(
+                        flex: flex,
+                        child: Container(color: color),
+                      ),
+                    if (trackFlex > 0)
+                      Expanded(
+                        flex: trackFlex,
+                        child: Container(color: widget.backgroundColor),
+                      ),
+                  ],
                 ),
               ),
-            ),
-          ],
-        ),
-      ),
+            );
+          },
+        );
+      },
     );
   }
 }

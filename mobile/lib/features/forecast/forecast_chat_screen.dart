@@ -129,24 +129,21 @@ class _ForecastChatScreenState extends State<ForecastChatScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: 0,
-        title: Padding(
-          padding: const EdgeInsets.only(left: 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Ask FinMind'),
-              Text(
-                'Spending Forecast Agent',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: scheme.primary,
-                ),
+        centerTitle: true,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Ask FinMind'),
+            Text(
+              'Spending Forecast Agent',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: scheme.primary,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
       body: SafeArea(
