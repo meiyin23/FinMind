@@ -3,7 +3,51 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../core/api_client.dart';
 import 'models.dart';
+import 'settlement.dart';
+
+class ReceiptItemDraft {
+  final String name;
+  final double amount;
+  ReceiptItemDraft({required this.name, required this.amount});
+}
+
+class GroupReceiptScanResult {
+  final String merchantName;
+  final List<ReceiptItemDraft> items;
+  final double total;
+  final String currency;
+  final double? originalTotal;
+  final String? originalCurrency;
+
+  GroupReceiptScanResult({
+    required this.merchantName,
+    required this.items,
+    required this.total,
+    required this.currency,
+    required this.originalTotal,
+    required this.originalCurrency,
+  });
+
+  factory GroupReceiptScanResult.fromJson(Map<String, dynamic> json) {
+    return GroupReceiptScanResult(
+      merchantName: json['merchant_name'] as String? ?? 'Receipt',
+      items: (json['items'] as List? ?? const [])
+          .map(
+            (e) => ReceiptItemDraft(
+              name: e['name'] as String? ?? 'Item',
+              amount: (e['amount'] as num?)?.toDouble() ?? 0,
+            ),
+          )
+          .toList(),
+      total: (json['total'] as num?)?.toDouble() ?? 0,
+      currency: json['currency'] as String? ?? 'MYR',
+      originalTotal: (json['original_total'] as num?)?.toDouble(),
+      originalCurrency: json['original_currency'] as String?,
+    );
+  }
+}
 
 const _inviteCodeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -30,6 +74,23 @@ Map<String, double> computeGroupBalances(
   }
   for (final s in splits) {
     balances[s.memberUid] = (balances[s.memberUid] ?? 0) - s.amount;
+  }
+  return balances;
+}
+
+/// Same as [computeGroupBalances], but nets out already-paid settlement
+/// transactions (FR-06q) — a paid transfer from A to B reduces what A owes
+/// and what B is owed by the same amount, exactly as if it were reversing
+/// part of the underlying expense splits.
+Map<String, double> computeNetGroupBalances(
+  List<GroupExpenseModel> expenses,
+  List<ExpenseSplitModel> splits,
+  List<SettlementTransactionModel> paidSettlements,
+) {
+  final balances = computeGroupBalances(expenses, splits);
+  for (final s in paidSettlements) {
+    balances[s.fromUid] = (balances[s.fromUid] ?? 0) + s.amount;
+    balances[s.toUid] = (balances[s.toUid] ?? 0) - s.amount;
   }
   return balances;
 }
@@ -143,6 +204,62 @@ class GroupPoolRepository {
         .map((snap) => snap.docs.map(ExpenseSplitModel.fromDoc).toList());
   }
 
+  Stream<List<ExpenseSplitModel>> expenseSplitsFor(String expenseId) {
+    return _firestore
+        .collection('expenseSplits')
+        .where('expenseId', isEqualTo: expenseId)
+        .snapshots()
+        .map((snap) => snap.docs.map(ExpenseSplitModel.fromDoc).toList());
+  }
+
+  Stream<List<SettlementTransactionModel>> settlementTransactions(
+    String groupId,
+  ) {
+    return _firestore
+        .collection('settlementTransactions')
+        .where('groupId', isEqualTo: groupId)
+        .snapshots()
+        .map(
+          (snap) => snap.docs.map(SettlementTransactionModel.fromDoc).toList(),
+        );
+  }
+
+  Future<void> markSettlementPaid({
+    required String groupId,
+    required String fromUid,
+    required String toUid,
+    required double amount,
+  }) {
+    return _firestore.collection('settlementTransactions').add({
+      'groupId': groupId,
+      'fromUid': fromUid,
+      'toUid': toUid,
+      'amount': amount,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Marks every transfer in [transfers] as paid in a single batch — "settle
+  /// the whole trip" in one action, as opposed to [markSettlementPaid]
+  /// settling just one transfer at a time.
+  Future<void> markAllSettlementsPaid({
+    required String groupId,
+    required List<SettlementTransfer> transfers,
+  }) async {
+    final batch = _firestore.batch();
+    for (final t in transfers) {
+      final ref = _firestore.collection('settlementTransactions').doc();
+      batch.set(ref, {
+        'groupId': groupId,
+        'fromUid': t.fromUid,
+        'toUid': t.toUid,
+        'amount': t.amount,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }
+
   /// Splits [amount] evenly across [memberUids], rounding each share to 2
   /// decimal places and assigning the last member any rounding remainder
   /// so the shares always sum exactly to [amount].
@@ -155,6 +272,9 @@ class GroupPoolRepository {
     required SplitMethod splitMethod,
     required Map<String, double> splitsByUid,
     DateTime? date,
+    String entryMethod = 'manual',
+    List<ReceiptItemDraft>? items,
+    List<String>? itemAssignedToUids,
   }) async {
     final expenseRef = _firestore.collection('expenses').doc();
     final batch = _firestore.batch();
@@ -166,7 +286,7 @@ class GroupPoolRepository {
       'paidByUid': paidByUid,
       'splitMethod': splitMethodToString(splitMethod),
       'date': Timestamp.fromDate(date ?? DateTime.now()),
-      'entryMethod': 'manual',
+      'entryMethod': entryMethod,
       'createdAt': FieldValue.serverTimestamp(),
     });
     for (final entry in splitsByUid.entries) {
@@ -178,7 +298,60 @@ class GroupPoolRepository {
         'amount': entry.value,
       });
     }
+    if (items != null && itemAssignedToUids != null) {
+      for (var i = 0; i < items.length; i++) {
+        final itemRef = _firestore.collection('expenseItems').doc();
+        batch.set(itemRef, {
+          'expenseId': expenseRef.id,
+          'groupId': groupId,
+          'name': items[i].name,
+          'amount': items[i].amount,
+          'assignedToUid': itemAssignedToUids[i],
+        });
+      }
+    }
     await batch.commit();
+  }
+
+  Stream<List<GroupExpenseItemModel>> expenseItems(String expenseId) {
+    return _firestore
+        .collection('expenseItems')
+        .where('expenseId', isEqualTo: expenseId)
+        .snapshots()
+        .map((snap) => snap.docs.map(GroupExpenseItemModel.fromDoc).toList());
+  }
+
+  /// Sums each item's amount onto whichever member it's assigned to — the
+  /// per-member share for an itemized split (FR-06k).
+  static Map<String, double> itemizedSplit(
+    List<ReceiptItemDraft> items,
+    List<String> assignedToUids,
+  ) {
+    final splits = <String, double>{};
+    for (var i = 0; i < items.length; i++) {
+      final uid = assignedToUids[i];
+      splits[uid] = (splits[uid] ?? 0) + items[i].amount;
+    }
+    return {
+      for (final entry in splits.entries)
+        entry.key: double.parse(entry.value.toStringAsFixed(2)),
+    };
+  }
+
+  Future<GroupReceiptScanResult> scanReceiptForItems({
+    required List<int> fileBytes,
+    required String filename,
+    required String targetCurrency,
+  }) async {
+    final idToken = await FirebaseAuth.instance.currentUser!.getIdToken();
+    final response = await ApiClient().postFile(
+      '/groups/scan-receipt',
+      idToken: idToken!,
+      fileBytes: fileBytes,
+      filename: filename,
+      fields: {'target_currency': targetCurrency},
+    );
+    return GroupReceiptScanResult.fromJson(response);
   }
 
   static Map<String, double> equalSplit(

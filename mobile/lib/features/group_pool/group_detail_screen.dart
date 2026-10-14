@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import '../../core/avatar_colors.dart';
 import '../../core/currency.dart';
 import 'add_group_expense_screen.dart';
+import 'expense_detail_screen.dart';
 import 'group_pool_repository.dart';
 import 'models.dart';
+import 'settle_up_screen.dart';
 
 /// Group Pool Agent — Group detail: Expenses/Members tabs (CP1 Fig 3.39).
 class GroupDetailScreen extends StatefulWidget {
@@ -38,11 +40,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
         title: Text(widget.group.name),
         actions: [
           TextButton(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Settle Up is coming soon.')),
-              );
-            },
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => SettleUpScreen(group: widget.group),
+              ),
+            ),
             child: const Text('Settle Up'),
           ),
           const SizedBox(width: 4),
@@ -123,10 +125,21 @@ class _ExpensesTab extends StatelessWidget {
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
                       final expense = expenses[index];
-                      return _ExpenseTile(
-                        expense: expense,
-                        paidByName: nameByUid[expense.paidByUid] ?? 'Someone',
-                        scheme: scheme,
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ExpenseDetailScreen(
+                              expense: expense,
+                              members: members,
+                            ),
+                          ),
+                        ),
+                        child: _ExpenseTile(
+                          expense: expense,
+                          paidByName: nameByUid[expense.paidByUid] ?? 'Someone',
+                          scheme: scheme,
+                        ),
                       );
                     },
                   );

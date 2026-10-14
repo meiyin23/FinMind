@@ -4,7 +4,12 @@ class AnimatedRM extends StatelessWidget {
   final double value;
   final TextStyle? style;
   final String prefix;
-  const AnimatedRM({super.key, required this.value, this.style, this.prefix = 'RM '});
+  const AnimatedRM({
+    super.key,
+    required this.value,
+    this.style,
+    this.prefix = 'RM ',
+  });
 
   @override
   Widget build(BuildContext context) {

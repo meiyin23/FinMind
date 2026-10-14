@@ -38,7 +38,9 @@ class SegmentedToggle extends StatelessWidget {
               AnimatedAlign(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOut,
-                alignment: isRightSelected ? Alignment.centerRight : Alignment.centerLeft,
+                alignment: isRightSelected
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
                 child: Container(
                   width: segmentWidth,
                   decoration: BoxDecoration(

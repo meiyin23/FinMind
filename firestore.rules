@@ -63,5 +63,18 @@ service cloud.firestore {
       allow create: if isGroupMember(request.resource.data.groupId);
       allow update, delete: if isGroupMember(resource.data.groupId);
     }
+
+    match /expenseItems/{itemId} {
+      allow read: if isGroupMember(resource.data.groupId);
+      allow create: if isGroupMember(request.resource.data.groupId);
+      allow update, delete: if isGroupMember(resource.data.groupId);
+    }
+
+    match /settlementTransactions/{settlementId} {
+      // Create-only — a paid settlement is a historical record, not
+      // something to edit or undo (FR-06o/p).
+      allow read: if isGroupMember(resource.data.groupId);
+      allow create: if isGroupMember(request.resource.data.groupId);
+    }
   }
 }

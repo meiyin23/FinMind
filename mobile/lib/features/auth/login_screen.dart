@@ -58,7 +58,10 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (_isSignUp && !_agreedToTerms) {
-      setState(() => _errorMessage = 'Please agree to the Terms of Service and Privacy Policy.');
+      setState(
+        () => _errorMessage =
+            'Please agree to the Terms of Service and Privacy Policy.',
+      );
       return;
     }
     setState(() {
@@ -89,7 +92,10 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _forgotPassword() async {
     final email = _emailController.text.trim();
     if (email.isEmpty) {
-      setState(() => _errorMessage = 'Enter your email above, then tap "Forgot password?" again.');
+      setState(
+        () => _errorMessage =
+            'Enter your email above, then tap "Forgot password?" again.',
+      );
       return;
     }
     try {
@@ -104,9 +110,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _showComingSoon(String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$feature is not available yet.')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('$feature is not available yet.')));
   }
 
   @override
@@ -129,7 +135,10 @@ class _LoginScreenState extends State<LoginScreen> {
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 32,
+                ),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
                   child: Column(
@@ -159,7 +168,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               alignment: Alignment.topCenter,
                               child: _isSignUp
                                   ? Column(
-                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
                                       children: [
                                         TextFormField(
                                           controller: _nameController,
@@ -168,7 +178,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                             labelText: 'Full name',
                                             hintText: 'e.g. Chooi Mei Yin',
                                           ),
-                                          validator: (v) => (v == null || v.trim().isEmpty)
+                                          validator: (v) =>
+                                              (v == null || v.trim().isEmpty)
                                               ? 'Enter your name'
                                               : null,
                                         ),
@@ -186,8 +197,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                 hintText: 'you@example.com',
                               ),
                               validator: (v) {
-                                if (v == null || v.trim().isEmpty) return 'Enter your email';
-                                if (!v.contains('@') || !v.contains('.')) return 'Enter a valid email';
+                                if (v == null || v.trim().isEmpty)
+                                  return 'Enter your email';
+                                if (!v.contains('@') || !v.contains('.'))
+                                  return 'Enter a valid email';
                                 return null;
                               },
                             ),
@@ -201,20 +214,31 @@ class _LoginScreenState extends State<LoginScreen> {
                                 labelText: 'Password',
                                 hintText: 'Enter your password',
                                 suffixIcon: IconButton(
-                                  icon: Icon(_obscurePassword
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined),
-                                  onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                  ),
+                                  onPressed: () => setState(
+                                    () => _obscurePassword = !_obscurePassword,
+                                  ),
                                 ),
-                                helperText: _isSignUp ? 'Minimum 8 characters, with a number and a symbol' : null,
+                                helperText: _isSignUp
+                                    ? 'Minimum 8 characters, with a number and a symbol'
+                                    : null,
                                 helperMaxLines: 2,
                               ),
                               validator: (v) {
-                                if (v == null || v.isEmpty) return 'Enter your password';
+                                if (v == null || v.isEmpty)
+                                  return 'Enter your password';
                                 if (_isSignUp) {
-                                  if (v.length < 8) return 'Use at least 8 characters';
-                                  if (!RegExp(r'\d').hasMatch(v)) return 'Include at least one number';
-                                  if (!RegExp(r'[!@#\$&*~%^()\-_=+\[\]{};:,.<>?/]').hasMatch(v)) {
+                                  if (v.length < 8)
+                                    return 'Use at least 8 characters';
+                                  if (!RegExp(r'\d').hasMatch(v))
+                                    return 'Include at least one number';
+                                  if (!RegExp(
+                                    r'[!@#\$&*~%^()\-_=+\[\]{};:,.<>?/]',
+                                  ).hasMatch(v)) {
                                     return 'Include at least one symbol';
                                   }
                                 }
@@ -238,9 +262,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                       padding: const EdgeInsets.only(top: 12),
                                       child: _TermsCheckbox(
                                         value: _agreedToTerms,
-                                        onChanged: (v) => setState(() => _agreedToTerms = v),
-                                        onTapTerms: () => _showComingSoon('Terms of Service'),
-                                        onTapPrivacy: () => _showComingSoon('Privacy Policy'),
+                                        onChanged: (v) =>
+                                            setState(() => _agreedToTerms = v),
+                                        onTapTerms: () =>
+                                            _showComingSoon('Terms of Service'),
+                                        onTapPrivacy: () =>
+                                            _showComingSoon('Privacy Policy'),
                                       ),
                                     )
                                   : const SizedBox.shrink(),
@@ -259,7 +286,10 @@ class _LoginScreenState extends State<LoginScreen> {
                             ? SizedBox(
                                 height: 22,
                                 width: 22,
-                                child: CircularProgressIndicator(strokeWidth: 2.4, color: scheme.onPrimary),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.4,
+                                  color: scheme.onPrimary,
+                                ),
                               )
                             : Text(_isSignUp ? 'Create Account' : 'Log In'),
                       ),
@@ -270,9 +300,13 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           Expanded(
                             child: _SocialButton(
-                              icon: const Icon(Icons.g_mobiledata_rounded, size: 26),
+                              icon: const Icon(
+                                Icons.g_mobiledata_rounded,
+                                size: 26,
+                              ),
                               label: 'Google',
-                              onPressed: () => _showComingSoon('Google sign-in'),
+                              onPressed: () =>
+                                  _showComingSoon('Google sign-in'),
                               scheme: scheme,
                             ),
                           ),
@@ -311,7 +345,12 @@ class _BrandHeader extends StatelessWidget {
       children: [
         Icon(Icons.credit_card_rounded, color: scheme.primary, size: 40),
         const SizedBox(height: 20),
-        Text('FinMind', style: textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+        Text(
+          'FinMind',
+          style: textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
         const SizedBox(height: 6),
         Text(
           'Know what you can spend, before you spend it.',
@@ -322,7 +361,6 @@ class _BrandHeader extends StatelessWidget {
     );
   }
 }
-
 
 class _TermsCheckbox extends StatelessWidget {
   final bool value;
@@ -351,7 +389,9 @@ class _TermsCheckbox extends StatelessWidget {
         Expanded(
           child: RichText(
             text: TextSpan(
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               children: [
                 const TextSpan(text: "I agree to FinMind's "),
                 TextSpan(
@@ -395,7 +435,9 @@ class _SocialButton extends StatelessWidget {
         style: FilledButton.styleFrom(
           backgroundColor: scheme.surfaceContainerHighest,
           foregroundColor: scheme.onSurface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -417,7 +459,10 @@ class _OrDivider extends StatelessWidget {
         Expanded(child: Divider(color: scheme.outlineVariant)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text('or continue with', style: TextStyle(color: scheme.onSurfaceVariant)),
+          child: Text(
+            'or continue with',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
         ),
         Expanded(child: Divider(color: scheme.outlineVariant)),
       ],
@@ -440,9 +485,18 @@ class _ErrorBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.error_outline_rounded, color: scheme.onErrorContainer, size: 20),
+          Icon(
+            Icons.error_outline_rounded,
+            color: scheme.onErrorContainer,
+            size: 20,
+          ),
           const SizedBox(width: 10),
-          Expanded(child: Text(message, style: TextStyle(color: scheme.onErrorContainer))),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(color: scheme.onErrorContainer),
+            ),
+          ),
         ],
       ),
     );
@@ -468,13 +522,24 @@ class _BackgroundGlow extends StatelessWidget {
                   gradient: RadialGradient(
                     center: Alignment.topLeft,
                     radius: 1.2,
-                    colors: [color.withValues(alpha: 0.16), color.withValues(alpha: 0)],
+                    colors: [
+                      color.withValues(alpha: 0.16),
+                      color.withValues(alpha: 0),
+                    ],
                   ),
                 ),
               ),
             ),
-            Positioned(top: -60, left: -80, child: _ring(260, color.withValues(alpha: 0.35))),
-            Positioned(top: -10, left: -40, child: _ring(160, color.withValues(alpha: 0.35))),
+            Positioned(
+              top: -60,
+              left: -80,
+              child: _ring(260, color.withValues(alpha: 0.35)),
+            ),
+            Positioned(
+              top: -10,
+              left: -40,
+              child: _ring(160, color.withValues(alpha: 0.35)),
+            ),
             Positioned(
               top: 260,
               right: -420,

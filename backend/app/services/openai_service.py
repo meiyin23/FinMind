@@ -106,6 +106,45 @@ def structure_receipt(ocr_text: str) -> dict:
     return data
 
 
+def structure_receipt_items(ocr_text: str) -> dict:
+    """Like structure_receipt(), but for the Group Pool Agent's itemized
+    split (FR-06j/k): extracts individual line items instead of a single
+    category, so each item can be assigned to a different group member."""
+    prompt = (
+        "You will be given OCR text extracted from a photo of a receipt or invoice, for a "
+        "group expense that will be split item-by-item among several people. First decide "
+        "whether this text is genuinely from a receipt or invoice (showing a merchant/seller, "
+        "individual line items, and a total amount) — not a random photo, screenshot, "
+        "document, or message. Set is_receipt to false for anything that isn't actually a "
+        "receipt or invoice with itemized line items.\n\n"
+        "If it is valid, only use numbers and names that literally appear in the text below — "
+        "never invent or calculate a value that isn't explicitly present. Extract: the "
+        "merchant name; a list of individual line items, each with its name and its price as "
+        "printed (numeric only, in the receipt's own currency, not converted) — do NOT include "
+        "subtotal, tax, service charge, or total as separate line items unless they are the "
+        "only way to reach the printed total (e.g. if tax/service charge lines exist, include "
+        "them as their own named items, e.g. \"Service Charge\", \"Tax\", since someone will "
+        "end up assigned to cover them); the total amount actually charged, as printed; and the "
+        "3-letter ISO 4217 currency code for that amount (e.g. MYR, USD, SGD — if no currency "
+        "symbol or code is shown anywhere, assume MYR, since this is a Malaysian app).\n\n"
+        f"OCR text:\n{ocr_text}\n\n"
+        'Respond with JSON only: {"is_receipt": bool, "merchant_name": str, '
+        '"items": [{"name": str, "amount": number}], "total": number, "currency": str}'
+    )
+    response = _client.chat.completions.create(
+        model=settings.openai_model,
+        messages=[{"role": "user", "content": prompt}],
+        response_format={"type": "json_object"},
+        temperature=0,
+    )
+    data = json.loads(response.choices[0].message.content)
+    if not data.get("currency"):
+        data["currency"] = "MYR"
+    if not isinstance(data.get("items"), list):
+        data["items"] = []
+    return data
+
+
 def extract_purchase_query(question: str) -> dict:
     """Classifies a natural-language question for the Spending Forecast
     Agent (FR-05a) and extracts whatever's relevant. There is no rule-based

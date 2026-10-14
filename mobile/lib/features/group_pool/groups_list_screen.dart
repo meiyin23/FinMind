@@ -252,25 +252,31 @@ class _GroupCard extends StatelessWidget {
                     return StreamBuilder<List<ExpenseSplitModel>>(
                       stream: repository.groupExpenseSplits(group.id),
                       builder: (context, splitSnap) {
-                        final balances = computeGroupBalances(
-                          expenseSnap.data ?? const [],
-                          splitSnap.data ?? const [],
-                        );
-                        final myBalance = balances[currentUid] ?? 0;
-                        return Row(
-                          children: [
-                            Expanded(
-                              child: _MemberAvatars(
-                                members: members,
-                                scheme: scheme,
-                              ),
-                            ),
-                            _BalanceLabel(
-                              balance: myBalance,
-                              symbol: symbol,
-                              scheme: scheme,
-                            ),
-                          ],
+                        return StreamBuilder<List<SettlementTransactionModel>>(
+                          stream: repository.settlementTransactions(group.id),
+                          builder: (context, settlementSnap) {
+                            final balances = computeNetGroupBalances(
+                              expenseSnap.data ?? const [],
+                              splitSnap.data ?? const [],
+                              settlementSnap.data ?? const [],
+                            );
+                            final myBalance = balances[currentUid] ?? 0;
+                            return Row(
+                              children: [
+                                Expanded(
+                                  child: _MemberAvatars(
+                                    members: members,
+                                    scheme: scheme,
+                                  ),
+                                ),
+                                _BalanceLabel(
+                                  balance: myBalance,
+                                  symbol: symbol,
+                                  scheme: scheme,
+                                ),
+                              ],
+                            );
+                          },
                         );
                       },
                     );

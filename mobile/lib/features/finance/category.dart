@@ -7,14 +7,34 @@ import 'package:flutter/material.dart';
 enum ExpenseCategory {
   food('food', 'Food', Icons.restaurant_rounded, Color(0xFFE8845C)),
   pets('pets', 'Pets', Icons.pets_rounded, Color(0xFFA97C50)),
-  transport('transport', 'Transport', Icons.directions_car_rounded, Color(0xFF5B9BD5)),
+  transport(
+    'transport',
+    'Transport',
+    Icons.directions_car_rounded,
+    Color(0xFF5B9BD5),
+  ),
   household('household', 'Household', Icons.home_rounded, Color(0xFF4CB8A6)),
   apparel('apparel', 'Apparel', Icons.checkroom_rounded, Color(0xFF9B7ED8)),
-  beauty('beauty', 'Beauty', Icons.face_retouching_natural_rounded, Color(0xFFE07BA8)),
+  beauty(
+    'beauty',
+    'Beauty',
+    Icons.face_retouching_natural_rounded,
+    Color(0xFFE07BA8),
+  ),
   education('education', 'Education', Icons.school_rounded, Color(0xFF7E8CE0)),
   gift('gift', 'Gift', Icons.card_giftcard_rounded, Color(0xFFE05C5C)),
-  sports('sports', 'Sports', Icons.sports_basketball_rounded, Color(0xFFE0A25C)),
-  entertainment('entertainment', 'Entertainment', Icons.attractions_rounded, Color(0xFFD15CE0)),
+  sports(
+    'sports',
+    'Sports',
+    Icons.sports_basketball_rounded,
+    Color(0xFFE0A25C),
+  ),
+  entertainment(
+    'entertainment',
+    'Entertainment',
+    Icons.attractions_rounded,
+    Color(0xFFD15CE0),
+  ),
   others('others', 'Others', Icons.category_rounded, Color(0xFF8FA396));
 
   final String id;

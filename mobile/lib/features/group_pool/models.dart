@@ -178,3 +178,73 @@ class ExpenseSplitModel {
     );
   }
 }
+
+/// Mirrors the CP1 data dictionary's ExpenseItem table — a single receipt
+/// line item assigned to one member, used only for an itemized-split
+/// expense (FR-06j/k).
+class GroupExpenseItemModel {
+  final String id;
+  final String expenseId;
+  final String groupId;
+  final String name;
+  final double amount;
+  final String assignedToUid;
+
+  GroupExpenseItemModel({
+    required this.id,
+    required this.expenseId,
+    required this.groupId,
+    required this.name,
+    required this.amount,
+    required this.assignedToUid,
+  });
+
+  factory GroupExpenseItemModel.fromDoc(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    final d = doc.data()!;
+    return GroupExpenseItemModel(
+      id: doc.id,
+      expenseId: d['expenseId'] as String? ?? '',
+      groupId: d['groupId'] as String? ?? '',
+      name: d['name'] as String? ?? 'Item',
+      amount: (d['amount'] as num?)?.toDouble() ?? 0,
+      assignedToUid: d['assignedToUid'] as String? ?? '',
+    );
+  }
+}
+
+/// A recorded, already-paid transfer between two members (FR-06o). Only
+/// paid transfers are persisted — the suggested-but-unpaid transfers shown
+/// on the Settle Up screen are computed fresh each time, never stored.
+class SettlementTransactionModel {
+  final String id;
+  final String groupId;
+  final String fromUid;
+  final String toUid;
+  final double amount;
+  final DateTime createdAt;
+
+  SettlementTransactionModel({
+    required this.id,
+    required this.groupId,
+    required this.fromUid,
+    required this.toUid,
+    required this.amount,
+    required this.createdAt,
+  });
+
+  factory SettlementTransactionModel.fromDoc(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    final d = doc.data()!;
+    return SettlementTransactionModel(
+      id: doc.id,
+      groupId: d['groupId'] as String? ?? '',
+      fromUid: d['fromUid'] as String? ?? '',
+      toUid: d['toUid'] as String? ?? '',
+      amount: (d['amount'] as num?)?.toDouble() ?? 0,
+      createdAt: (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+    );
+  }
+}
