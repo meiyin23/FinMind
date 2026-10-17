@@ -145,12 +145,33 @@ def structure_receipt_items(ocr_text: str) -> dict:
     return data
 
 
-def extract_purchase_query(question: str) -> dict:
+def _history_section(history: list[dict] | None) -> str:
+    """Renders recent chat turns (FR-05g) as a prompt prefix so a
+    follow-up question ("what about for 2?", "and for transport?") can be
+    resolved against what was just discussed. Empty when there's no history
+    yet (first question in a session)."""
+    if not history:
+        return ""
+    lines = "\n".join(
+        f"{'User' if turn.get('role') == 'user' else 'Assistant'}: {turn.get('content', '')}"
+        for turn in history
+    )
+    return (
+        "Recent conversation in this session (for resolving references like "
+        '"that", "it", or "what about X instead" — the question below is a '
+        "new, possibly follow-up message, not necessarily related):\n"
+        f"{lines}\n\n"
+    )
+
+
+def extract_purchase_query(question: str, history: list[dict] | None = None) -> dict:
     """Classifies a natural-language question for the Spending Forecast
     Agent (FR-05a) and extracts whatever's relevant. There is no rule-based
     fallback for this step — the caller treats any failure as the API being
-    unavailable (NFR-11c)."""
+    unavailable (NFR-11c). [history] is the last few turns of this chat
+    session (FR-05g), used only to resolve follow-up references."""
     prompt = (
+        f"{_history_section(history)}"
         "A user of a personal budgeting app sent the question below. First classify "
         "its `intent` as exactly one of:\n"
         '- "purchase_check": asking whether they can afford a specific planned '
@@ -168,9 +189,17 @@ def extract_purchase_query(question: str) -> dict:
         "a number in the question, set `amount` to that exact number — never adjust "
         "it. If no amount is stated but the question names a specific real-world item, "
         "dish, product, or service with a typical market price, estimate a realistic "
-        "price range (assume Malaysia unless implied otherwise) and set "
-        "`estimated_min`/`estimated_max`, leaving `amount` null — this is only your "
-        "best general-knowledge estimate, not a stated price.\n\n"
+        "price range for a SINGLE typical unit of it (assume affordable, everyday "
+        "local pricing — e.g. a hawker-stall or kopitiam dish in Malaysia, not an "
+        "upscale restaurant — unless the question implies otherwise), then if the "
+        "question asks for a quantity (e.g. \"for 2\", \"3 of them\"), multiply both "
+        "ends of that single-unit range by the quantity to get `estimated_min`/"
+        "`estimated_max`. If the question is a follow-up asking for a quantity of an "
+        "item already named earlier in the conversation history, use THAT item's "
+        "typical single-unit price as the base, not a new, differently-priced "
+        "interpretation of the request (e.g. a \"platter for 2\" is NOT the same "
+        "thing as 2 individual plates). Leave `amount` null in all of this — these "
+        "are estimates, not stated prices.\n\n"
         "For `stats`: if the question references a specific kind of spending that "
         f"maps to one of these categories: {', '.join(VALID_CATEGORIES)} (e.g. "
         '"meal"/"food"/"eating out" → food, "rides"/"grab" → transport), set '

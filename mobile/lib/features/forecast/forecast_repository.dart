@@ -112,13 +112,22 @@ class ForecastRepository {
   ForecastRepository({ApiClient? apiClient})
     : _apiClient = apiClient ?? ApiClient();
 
-  Future<ForecastResult> query(String question) async {
+  /// [history] is the recent turns of this chat session (FR-05g), each
+  /// `{'role': 'user'|'assistant', 'content': ...}` — used only to resolve
+  /// follow-up references ("what about for 2?"); never persisted.
+  Future<ForecastResult> query(
+    String question, {
+    List<Map<String, String>>? history,
+  }) async {
     final idToken = await FirebaseAuth.instance.currentUser!.getIdToken();
     try {
       final response = await _apiClient.post(
         '/forecast/query',
         idToken: idToken!,
-        body: {'question': question},
+        body: {
+          'question': question,
+          if (history != null && history.isNotEmpty) 'history': history,
+        },
       );
       return ForecastResult.fromJson(response);
     } on ApiException catch (e) {

@@ -55,9 +55,25 @@ class _ForecastChatScreenState extends State<ForecastChatScreen> {
     super.dispose();
   }
 
+  static const _maxHistoryTurns = 4;
+
+  /// Recent turns of this chat session (FR-05g) — kept only in memory for
+  /// as long as this screen is open, never persisted, and capped so a long
+  /// session doesn't keep growing the request sent on every new question.
+  List<Map<String, String>> _recentHistory() {
+    final turns = _messages
+        .where((m) => !m.isError)
+        .map((m) => {'role': m.isUser ? 'user' : 'assistant', 'content': m.text})
+        .toList();
+    final maxMessages = _maxHistoryTurns * 2;
+    if (turns.length <= maxMessages) return turns;
+    return turns.sublist(turns.length - maxMessages);
+  }
+
   Future<void> _send([String? text]) async {
     final question = (text ?? _controller.text).trim();
     if (question.isEmpty || _isLoading) return;
+    final history = _recentHistory();
     setState(() {
       _messages.add(_ChatMessage(isUser: true, text: question));
       _isLoading = true;
@@ -65,7 +81,7 @@ class _ForecastChatScreenState extends State<ForecastChatScreen> {
     });
     _scrollToEnd();
     try {
-      final result = await _repository.query(question);
+      final result = await _repository.query(question, history: history);
       setState(() {
         _messages.add(
           _ChatMessage(

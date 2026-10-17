@@ -261,11 +261,13 @@ def _handle_stats_query(db: Client, uid: str, now: datetime, question: str, extr
     }
 
 
-def query_forecast(db: Client, uid: str, question: str) -> dict:
+def query_forecast(
+    db: Client, uid: str, question: str, history: list[dict] | None = None
+) -> dict:
     now = datetime.now(timezone.utc)
 
     try:
-        extracted = openai_service.extract_purchase_query(question)
+        extracted = openai_service.extract_purchase_query(question, history)
     except Exception as e:
         raise ForecastUnavailableError("OpenAI is currently unavailable.") from e
 
