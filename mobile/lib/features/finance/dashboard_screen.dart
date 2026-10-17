@@ -6,7 +6,6 @@ import '../../core/animated_counter.dart';
 import '../../core/currency.dart';
 import '../../core/tap_scale.dart';
 import '../auth/auth_repository.dart';
-import '../forecast/forecast_chat_screen.dart';
 import '../settings/settings_screen.dart';
 import 'add_transaction_screen.dart';
 import 'category.dart';
@@ -35,7 +34,14 @@ extension _Reveal on Widget {
 /// endpoints (which would maintain Budget.spentAmount) aren't built.
 class DashboardScreen extends StatelessWidget {
   final VoidCallback? onSeeAllTransactions;
-  const DashboardScreen({super.key, this.onSeeAllTransactions});
+  final VoidCallback? onOpenForecast;
+  final VoidCallback? onOpenGroups;
+  const DashboardScreen({
+    super.key,
+    this.onSeeAllTransactions,
+    this.onOpenForecast,
+    this.onOpenGroups,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -130,7 +136,16 @@ class DashboardScreen extends StatelessWidget {
                                   currencyCode: homeCurrency,
                                 ).revealed(step++),
                                 const SizedBox(height: 24),
-                                _ShortcutsRow(scheme: scheme).revealed(step++),
+                                _SectionTitle(
+                                  'Quick Actions',
+                                  scheme: scheme,
+                                ).revealed(step++),
+                                const SizedBox(height: 12),
+                                _ShortcutsRow(
+                                  scheme: scheme,
+                                  onOpenForecast: onOpenForecast,
+                                  onOpenGroups: onOpenGroups,
+                                ).revealed(step++),
                                 const SizedBox(height: 28),
                                 if (topCategories.isNotEmpty) ...[
                                   _SectionTitle(
@@ -568,7 +583,14 @@ class _StatTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            valueColor.withValues(alpha: 0.22),
+            scheme.surfaceContainerHighest,
+          ],
+        ),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -602,13 +624,13 @@ const kScanReceiptHeroTag = 'scan-receipt-hero';
 
 class _ShortcutsRow extends StatelessWidget {
   final ColorScheme scheme;
-  const _ShortcutsRow({required this.scheme});
-
-  void _comingSoon(BuildContext context, String feature) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('$feature is not available yet.')));
-  }
+  final VoidCallback? onOpenForecast;
+  final VoidCallback? onOpenGroups;
+  const _ShortcutsRow({
+    required this.scheme,
+    this.onOpenForecast,
+    this.onOpenGroups,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -619,8 +641,6 @@ class _ShortcutsRow extends StatelessWidget {
             icon: Icons.document_scanner_rounded,
             label: 'Scan Receipt',
             scheme: scheme,
-            gradientColors: const [Color(0xFF2C2318), Color(0xFF221B14)],
-            lightGradientColors: const [Color(0xFFFCEFDD), Color(0xFFF7E2C4)],
             heroTag: kScanReceiptHeroTag,
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(
@@ -638,11 +658,7 @@ class _ShortcutsRow extends StatelessWidget {
             icon: Icons.psychology_alt_rounded,
             label: 'Ask FinMind',
             scheme: scheme,
-            gradientColors: const [Color(0xFF17232C), Color(0xFF141E24)],
-            lightGradientColors: const [Color(0xFFE3F0FA), Color(0xFFD3E5F5)],
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ForecastChatScreen()),
-            ),
+            onTap: onOpenForecast ?? () {},
           ),
         ),
         const SizedBox(width: 10),
@@ -651,9 +667,7 @@ class _ShortcutsRow extends StatelessWidget {
             icon: Icons.call_split_rounded,
             label: 'Split Bill',
             scheme: scheme,
-            gradientColors: const [Color(0xFF241A2C), Color(0xFF1C1522)],
-            lightGradientColors: const [Color(0xFFF2E5FA), Color(0xFFE7D3F5)],
-            onTap: () => _comingSoon(context, 'Split Bill'),
+            onTap: onOpenGroups ?? () {},
           ),
         ),
       ],
@@ -661,62 +675,62 @@ class _ShortcutsRow extends StatelessWidget {
   }
 }
 
+/// A square icon tile with its label sitting below, outside the tile —
+/// not a single bordered card wrapping both, per the reference layout.
 class _ShortcutButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final ColorScheme scheme;
   final VoidCallback onTap;
-  final List<Color> gradientColors;
-  final List<Color> lightGradientColors;
   final String? heroTag;
   const _ShortcutButton({
     required this.icon,
     required this.label,
     required this.scheme,
     required this.onTap,
-    required this.gradientColors,
-    required this.lightGradientColors,
     this.heroTag,
   });
 
+  // A neutral slate, used only here — distinct from the brand green
+  // (already the bottom nav's selected-tab color) and from every expense
+  // category color, so these badges don't visually collide with either.
+  static const _accentColor = Color(0xFF64748B);
+
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final iconWidget = Icon(icon, color: scheme.primary, size: 22);
+    final iconBox = Container(
+      width: 84,
+      height: 84,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Center(child: Icon(icon, color: _accentColor, size: 36)),
+    );
     return TapScale(
       child: Material(
-        borderRadius: BorderRadius.circular(16),
-        child: Ink(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: isDark ? gradientColors : lightGradientColors,
-            ),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-              child: Column(
-                children: [
-                  heroTag == null
-                      ? iconWidget
-                      : Hero(tag: heroTag!, child: iconWidget),
-                  const SizedBox(height: 8),
-                  Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurface,
-                    ),
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              children: [
+                heroTag == null
+                    ? iconBox
+                    : Hero(tag: heroTag!, child: iconBox),
+                const SizedBox(height: 8),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -778,13 +792,18 @@ class _TopCategories extends StatelessWidget {
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest,
+            color: e.key.color.withValues(alpha: 0.16),
             borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: e.key.color.withValues(alpha: 0.35)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(e.key.icon, size: 16, color: e.key.color),
+              CircleAvatar(
+                radius: 10,
+                backgroundColor: e.key.color,
+                child: Icon(e.key.icon, size: 12, color: Colors.white),
+              ),
               const SizedBox(width: 8),
               Text(
                 '${e.key.label} · $symbol ${e.value.toStringAsFixed(2)}',
@@ -869,7 +888,7 @@ class _AmbientGlowState extends State<_AmbientGlow>
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    color.withValues(alpha: 0.10 + t * 0.06),
+                    color.withValues(alpha: 0.16 + t * 0.10),
                     color.withValues(alpha: 0),
                   ],
                 ),

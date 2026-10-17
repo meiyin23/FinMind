@@ -1,9 +1,18 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+const _prodBackendUrl = 'https://finmind-api-337028333564.asia-southeast1.run.app';
+
+/// Release builds (TestFlight/App Store) always hit the deployed Cloud Run
+/// backend, reachable from any network. Debug builds still hit the dev
+/// machine directly, so local development is unaffected.
 String get backendBaseUrl {
+  if (kReleaseMode) {
+    return _prodBackendUrl;
+  }
   if (Platform.isAndroid) {
     return 'http://10.0.2.2:8000';
   }
@@ -40,6 +49,20 @@ class ApiClient {
         'Content-Type': 'application/json',
       },
       body: jsonEncode(body),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException(response.statusCode, response.body);
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> delete(
+    String path, {
+    required String idToken,
+  }) async {
+    final response = await http.delete(
+      Uri.parse('$baseUrl$path'),
+      headers: {'Authorization': 'Bearer $idToken'},
     );
     if (response.statusCode != 200) {
       throw ApiException(response.statusCode, response.body);

@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/api_client.dart';
+
 /// Thin wrapper around FirebaseAuth (FR-01a/b/c: register, log in, reset
 /// password, all via email/password). Session persistence across app
 /// restarts (NFR-07c) is the default behavior of firebase_auth, so no extra
@@ -118,6 +120,19 @@ class AuthRepository {
     return _firestore.collection('users').doc(uid).set({
       'homeCurrency': currencyCode,
     }, SetOptions(merge: true));
+  }
+
+  /// Deletes every piece of data FinMind holds for this account, then the
+  /// Firebase Auth account itself — handled entirely server-side via the
+  /// Admin SDK (Apple App Store Review Guideline 5.1.1(v): any app that
+  /// supports account creation must offer in-app account deletion). May
+  /// throw [ApiException] with a 409 status if the user owns a group that
+  /// still has other members — surfaced with a specific, actionable message
+  /// from the backend rather than a generic failure.
+  Future<void> deleteAccount() async {
+    final idToken = await getIdToken();
+    await ApiClient().delete('/account', idToken: idToken);
+    await _auth.signOut();
   }
 
   Future<String> getIdToken() async {

@@ -31,6 +31,8 @@ class _MainShellState extends State<MainShell> {
         children: [
           DashboardScreen(
             onSeeAllTransactions: () => setState(() => _index = 1),
+            onOpenForecast: () => setState(() => _index = 3),
+            onOpenGroups: () => setState(() => _index = 4),
           ),
           const TransactionHistoryScreen(),
           const SizedBox.shrink(), // "+" has no page of its own

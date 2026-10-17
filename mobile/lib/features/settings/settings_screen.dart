@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/api_client.dart';
 import '../../core/currency.dart';
 import '../auth/auth_repository.dart';
 import '../finance/finance_repository.dart';
@@ -21,6 +22,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _financeRepository = FinanceRepository();
   final _budgetController = TextEditingController();
   bool _isSavingBudget = false;
+  bool _isDeletingAccount = false;
   String _currencyCode = 'MYR';
   StreamSubscription<String>? _currencySub;
 
@@ -72,6 +74,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
       message: 'You have been logged out successfully.',
     );
     if (mounted) await _authRepository.signOut();
+  }
+
+  Future<void> _deleteAccount() async {
+    if (_isDeletingAccount) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete account?'),
+        content: const Text(
+          'This permanently deletes your account and everything FinMind '
+          'holds for it — transactions, budgets, and your profile. This '
+          'cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(
+              'Delete',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    setState(() => _isDeletingAccount = true);
+    try {
+      await _authRepository.deleteAccount();
+    } on ApiException catch (e) {
+      if (mounted) {
+        await _showMessageDialog(
+          title: 'Could Not Delete Account',
+          message: e.detail ?? 'Something went wrong. Please try again.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        await _showMessageDialog(
+          title: 'Could Not Delete Account',
+          message: 'Something went wrong: $e',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isDeletingAccount = false);
+    }
   }
 
   Future<void> _showMessageDialog({
@@ -423,6 +475,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   onPressed: _logOut,
                   child: const Text('Log Out'),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: scheme.error,
+                    side: BorderSide(color: scheme.error),
+                  ),
+                  onPressed: _isDeletingAccount ? null : _deleteAccount,
+                  child: _isDeletingAccount
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Delete Account'),
                 ),
               ),
             ],

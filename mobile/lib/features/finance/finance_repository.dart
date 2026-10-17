@@ -1,6 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../core/currency.dart';
+import '../../core/notifications_service.dart';
+import '../auth/auth_repository.dart';
 import 'models.dart';
 
 /// Direct Firestore access for reads (per the CP2 plan's architecture note:
@@ -121,6 +124,7 @@ class FinanceRepository {
   }) async {
     final date = transactionDate ?? DateTime.now();
     String? budgetID;
+    double? budgetLimit;
     if (transactionType == TransactionType.expense) {
       final budgetQuery = await _firestore
           .collection('budgets')
@@ -131,8 +135,25 @@ class FinanceRepository {
           .get();
       if (budgetQuery.docs.isNotEmpty) {
         budgetID = budgetQuery.docs.first.id;
+        budgetLimit = (budgetQuery.docs.first.data()['budgetLimit'] as num?)
+            ?.toDouble();
       }
     }
+
+    final netAmount = amount - reimbursableAmount;
+    final now = DateTime.now();
+    final isCurrentMonth = date.year == now.year && date.month == now.month;
+    double? spentBeforeThisMonth;
+    if (transactionType == TransactionType.expense &&
+        isCurrentMonth &&
+        budgetLimit != null &&
+        budgetLimit > 0) {
+      final existing = await currentMonthTransactions().first;
+      spentBeforeThisMonth = existing
+          .where((t) => t.transactionType == TransactionType.expense)
+          .fold<double>(0, (total, t) => total + t.netAmount);
+    }
+
     final transaction = TransactionModel(
       id: '',
       userID: _uid,
@@ -152,6 +173,26 @@ class FinanceRepository {
       currency: currency,
     );
     await _firestore.collection('transactions').add(transaction.toMap());
+
+    if (spentBeforeThisMonth != null && budgetLimit != null) {
+      final spentAfter = spentBeforeThisMonth + netAmount;
+      final justCrossedOverBudget =
+          spentBeforeThisMonth <= budgetLimit && spentAfter > budgetLimit;
+      if (justCrossedOverBudget) {
+        final alertsEnabled = await AuthRepository()
+            .budgetWarningAlertsEnabled()
+            .first;
+        if (alertsEnabled) {
+          final symbol = currencySymbol(currency);
+          await NotificationsService().showBudgetExceeded(
+            title: 'Over budget this month',
+            body:
+                'You\'ve exceeded your $symbol ${budgetLimit.toStringAsFixed(2)} '
+                'monthly budget.',
+          );
+        }
+      }
+    }
   }
 
   Future<void> deleteTransaction(String transactionId) {
