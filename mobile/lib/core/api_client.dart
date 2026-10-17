@@ -7,7 +7,7 @@ String get backendBaseUrl {
   if (Platform.isAndroid) {
     return 'http://10.0.2.2:8000';
   }
-  return 'http://MacBook-Air-4.local:8000';
+  return 'http://MacBook-Air-5.local:8000';
 }
 
 class ApiClient {

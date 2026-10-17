@@ -31,7 +31,9 @@ service cloud.firestore {
       // memberUids (the join-by-invite-code flow) — every other field
       // must stay unchanged in that case. Any other update requires
       // already being a member.
-      allow update: if isGroupMember(groupId) || (
+      allow update: if (
+        request.auth != null && request.auth.uid == resource.data.ownerUid
+      ) || (
         request.auth != null &&
         !(request.auth.uid in resource.data.memberUids) &&
         request.auth.uid in request.resource.data.memberUids &&
@@ -71,10 +73,9 @@ service cloud.firestore {
     }
 
     match /settlementTransactions/{settlementId} {
-      // Create-only — a paid settlement is a historical record, not
-      // something to edit or undo (FR-06o/p).
       allow read: if isGroupMember(resource.data.groupId);
       allow create: if isGroupMember(request.resource.data.groupId);
+      allow delete: if isGroupMember(resource.data.groupId);
     }
   }
 }

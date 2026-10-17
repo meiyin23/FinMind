@@ -133,6 +133,20 @@ class GroupPoolRepository {
     });
   }
 
+  /// Owner-only (enforced by Security Rules — see FR-06i). Renames the
+  /// group and/or changes its currency.
+  Future<void> updateGroupSettings({
+    required String groupId,
+    required String name,
+    required String currency,
+  }) {
+    return _firestore.collection('groups').doc(groupId).update({
+      'name': name,
+      'currency': currency,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
   /// Returns an error message on failure, or null on success (including
   /// "already a member" — treated as a success, not an error).
   Future<String?> joinGroupByCode(String inviteCode) async {
@@ -258,6 +272,15 @@ class GroupPoolRepository {
       });
     }
     await batch.commit();
+  }
+
+  /// Reverses a mark-as-paid action, moving the transfer back to the
+  /// unsettled list.
+  Future<void> unsettlePayment(String settlementId) {
+    return _firestore
+        .collection('settlementTransactions')
+        .doc(settlementId)
+        .delete();
   }
 
   /// Splits [amount] evenly across [memberUids], rounding each share to 2

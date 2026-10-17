@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:printing/printing.dart';
 
 import '../../core/avatar_colors.dart';
 import '../../core/currency.dart';
 import 'group_pool_repository.dart';
 import 'models.dart';
 import 'settlement.dart';
+import 'settlement_pdf.dart';
 
 /// Group Pool Agent — Settle Up (CP1 Fig 3.39 right panel). FR-06l-q.
 class SettleUpScreen extends StatefulWidget {
@@ -19,6 +20,7 @@ class SettleUpScreen extends StatefulWidget {
 class _SettleUpScreenState extends State<SettleUpScreen> {
   final _repository = GroupPoolRepository();
   bool _isMarking = false;
+  bool _isExporting = false;
 
   GroupMemberModel? _memberFor(List<GroupMemberModel> members, String uid) {
     for (final m in members) {
@@ -77,26 +79,58 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
     }
   }
 
-  Future<void> _copySummary(
+  Future<void> _unsettle(SettlementTransactionModel settlement) async {
+    if (_isMarking) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Undo this settlement?'),
+        content: const Text(
+          'This transfer will move back to unpaid and count toward the '
+          'balances again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Undo'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    setState(() => _isMarking = true);
+    try {
+      await _repository.unsettlePayment(settlement.id);
+    } finally {
+      if (mounted) setState(() => _isMarking = false);
+    }
+  }
+
+  Future<void> _exportPdf(
     List<GroupMemberModel> members,
     List<SettlementTransfer> transfers,
+    List<SettlementTransactionModel> paid,
   ) async {
-    final symbol = currencySymbol(widget.group.currency);
-    final buffer = StringBuffer('Settle Up — ${widget.group.name}\n');
-    if (transfers.isEmpty) {
-      buffer.writeln('Everyone is settled up.');
-    } else {
-      for (final t in transfers) {
-        final from = _memberFor(members, t.fromUid)?.displayName ?? 'Someone';
-        final to = _memberFor(members, t.toUid)?.displayName ?? 'Someone';
-        buffer.writeln('$from → $to: $symbol ${t.amount.toStringAsFixed(2)}');
-      }
-    }
-    await Clipboard.setData(ClipboardData(text: buffer.toString()));
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Summary copied to clipboard.')),
+    if (_isExporting) return;
+    setState(() => _isExporting = true);
+    try {
+      final bytes = await buildSettlementPdf(
+        group: widget.group,
+        members: members,
+        transfers: transfers,
+        paid: paid,
       );
+      await Printing.sharePdf(
+        bytes: bytes,
+        filename: 'settle-up-${widget.group.name}.pdf',
+      );
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
     }
   }
 
@@ -195,9 +229,19 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                               const SizedBox(height: 10),
                             ],
                             OutlinedButton.icon(
-                              onPressed: () => _copySummary(members, transfers),
-                              icon: const Icon(Icons.ios_share_rounded),
-                              label: const Text('Copy Summary'),
+                              onPressed: _isExporting
+                                  ? null
+                                  : () => _exportPdf(members, transfers, paid),
+                              icon: _isExporting
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.picture_as_pdf_rounded),
+                              label: const Text('Export PDF'),
                             ),
                             if (paid.isNotEmpty) ...[
                               const SizedBox(height: 28),
@@ -220,6 +264,8 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                                     to: _memberFor(members, s.toUid),
                                     symbol: symbol,
                                     scheme: scheme,
+                                    isBusy: _isMarking,
+                                    onUnsettle: () => _unsettle(s),
                                   ),
                                 ),
                             ],
@@ -298,37 +344,48 @@ class _PaidTile extends StatelessWidget {
   final GroupMemberModel? to;
   final String symbol;
   final ColorScheme scheme;
+  final bool isBusy;
+  final VoidCallback onUnsettle;
   const _PaidTile({
     required this.settlement,
     required this.from,
     required this.to,
     required this.symbol,
     required this.scheme,
+    required this.isBusy,
+    required this.onUnsettle,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Opacity(
-      opacity: 0.6,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          children: [
-            _MemberBadge(member: from, uid: settlement.fromUid),
-            const SizedBox(width: 8),
-            Icon(
-              Icons.arrow_forward_rounded,
-              size: 14,
-              color: scheme.onSurfaceVariant,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Opacity(
+            opacity: 0.6,
+            child: Row(
+              children: [
+                _MemberBadge(member: from, uid: settlement.fromUid),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 14,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                _MemberBadge(member: to, uid: settlement.toUid),
+              ],
             ),
-            const SizedBox(width: 8),
-            _MemberBadge(member: to, uid: settlement.toUid),
-            const SizedBox(width: 12),
-            Expanded(
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Opacity(
+              opacity: 0.6,
               child: Text(
                 '$symbol ${settlement.amount.toStringAsFixed(2)}',
                 style: TextStyle(
@@ -338,11 +395,34 @@ class _PaidTile extends StatelessWidget {
                 ),
               ),
             ),
-            Icon(Icons.check_circle_rounded, size: 18, color: scheme.primary),
-            const SizedBox(width: 4),
-            Text('Paid', style: TextStyle(fontSize: 12, color: scheme.primary)),
-          ],
-        ),
+          ),
+          Opacity(
+            opacity: 0.6,
+            child: Icon(
+              Icons.check_circle_rounded,
+              size: 18,
+              color: scheme.primary,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Opacity(
+            opacity: 0.6,
+            child: Text(
+              'Paid',
+              style: TextStyle(fontSize: 12, color: scheme.primary),
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            onPressed: isBusy ? null : onUnsettle,
+            icon: Icon(
+              Icons.undo_rounded,
+              size: 18,
+              color: scheme.onSurfaceVariant,
+            ),
+            tooltip: 'Undo',
+          ),
+        ],
       ),
     );
   }

@@ -7,6 +7,7 @@ import '../../core/currency.dart';
 import 'add_group_expense_screen.dart';
 import 'expense_detail_screen.dart';
 import 'group_pool_repository.dart';
+import 'group_settings_screen.dart';
 import 'models.dart';
 import 'settle_up_screen.dart';
 
@@ -47,7 +48,18 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
             ),
             child: const Text('Settle Up'),
           ),
-          const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'Group Settings',
+            icon: const Icon(Icons.settings_rounded),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => GroupSettingsScreen(
+                  group: widget.group,
+                  isOwner: widget.group.ownerUid == uid,
+                ),
+              ),
+            ),
+          ),
         ],
         bottom: TabBar(
           controller: _tabController,
