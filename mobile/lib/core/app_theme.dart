@@ -1,39 +1,55 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+/// Shared with the `AnimatedTheme` in main.dart so the whole app — buttons
+/// included — cross-fades color-theme switches at exactly the same speed.
+const themeTransitionDuration = Duration(milliseconds: 400);
+
 class AppTheme {
-  static const seed = Color(0xFF16A34A);
+  static const defaultAccent = Color(0xFF16A34A);
 
-  static ThemeData light = _buildLight();
-  static ThemeData dark = _buildDark();
+  static ThemeData light([Color accent = defaultAccent]) =>
+      _buildLight(accent);
+  static ThemeData dark([Color accent = defaultAccent]) => _buildDark(accent);
 
-  static ThemeData _buildLight() {
+  static ThemeData _buildLight(Color accent) {
     final scheme = ColorScheme.fromSeed(
-      seedColor: seed,
+      seedColor: accent,
       brightness: Brightness.light,
     );
     return _finish(scheme);
   }
 
-  static ThemeData _buildDark() {
-    const scheme = ColorScheme(
+  /// Dark mode hand-tunes everything except the accent itself, which is
+  /// brightened toward white so any chosen color stays legible against the
+  /// near-black background — the same relationship the original fixed
+  /// mint-green primary (#6EE787) had to its light-mode seed (#16A34A).
+  static ThemeData _buildDark(Color accent) {
+    final brightAccent = Color.lerp(accent, Colors.white, 0.35)!;
+    final onAccent =
+        ThemeData.estimateBrightnessForColor(brightAccent) == Brightness.dark
+        ? Colors.white
+        : Colors.black;
+    final scheme = ColorScheme(
       brightness: Brightness.dark,
-      primary: Color(0xFF6EE787), // mint-green button fill
-      onPrimary: Colors.black,
-      secondary: Color(0xFF6EE787),
-      onSecondary: Colors.black,
-      error: Color(0xFFE57373),
+      primary: brightAccent,
+      onPrimary: onAccent,
+      secondary: brightAccent,
+      onSecondary: onAccent,
+      error: const Color(0xFFE57373),
       onError: Colors.black,
-      surface: Color(0xFF0A0F0D), // near-black background
+      surface: const Color(0xFF0A0F0D), // near-black background
       onSurface: Colors.white,
-      surfaceContainerHighest: Color(0xFF161D1B), // filled input/button boxes
-      onSurfaceVariant: Color(0xFF8FA396), // muted labels/tagline
-      outline: Color(0xFF2A322F),
-      outlineVariant: Color(0xFF2A322F),
-      inverseSurface: Color(0xFFF2F2ED), // light pill for the selected tab
+      surfaceContainerHighest: const Color(
+        0xFF161D1B,
+      ), // filled input/button boxes
+      onSurfaceVariant: const Color(0xFF8FA396), // muted labels/tagline
+      outline: const Color(0xFF2A322F),
+      outlineVariant: const Color(0xFF2A322F),
+      inverseSurface: const Color(0xFFF2F2ED), // light pill for selected tab
       onInverseSurface: Colors.black,
-      errorContainer: Color(0xFF3A2222),
-      onErrorContainer: Color(0xFFFFB4AB),
+      errorContainer: const Color(0xFF3A2222),
+      onErrorContainer: const Color(0xFFFFB4AB),
     );
     return _finish(scheme, linkColor: const Color(0xFF6EA8DC));
   }
@@ -86,11 +102,23 @@ class AppTheme {
           textStyle: textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w700,
           ),
+          animationDuration: themeTransitionDuration,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          animationDuration: themeTransitionDuration,
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          animationDuration: themeTransitionDuration,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: linkColor ?? scheme.primary,
+          animationDuration: themeTransitionDuration,
         ),
       ),
       dividerTheme: DividerThemeData(color: scheme.outlineVariant),
