@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../core/api_client.dart';
 import '../../core/currency.dart';
 import '../../core/notifications_service.dart';
 import '../auth/auth_repository.dart';
@@ -74,11 +75,6 @@ class FinanceRepository {
         .map((snap) => snap.docs.map(TransactionModel.fromDoc).toList());
   }
 
-  /// Creates or updates the current month's budget limit (FR-04a). The
-  /// currency is only stamped when a budget doc is first created for the
-  /// month — an existing budget keeps whatever currency it was created
-  /// with, since changing the home-currency preference mid-month must not
-  /// silently reinterpret an already-set limit.
   Future<void> setMonthlyBudgetLimit(
     double limit, {
     String currency = 'MYR',
@@ -94,6 +90,7 @@ class FinanceRepository {
     if (existing.docs.isNotEmpty) {
       await existing.docs.first.reference.update({
         'budgetLimit': limit,
+        'currency': currency,
         'updatedAt': FieldValue.serverTimestamp(),
       });
     } else {
@@ -111,6 +108,12 @@ class FinanceRepository {
     }
   }
 
+  /// [amount] must always be the official MYR figure — the one that counts
+  /// toward budgets/aggregates. If this was actually paid in a foreign
+  /// currency (FR-02l-style, but for manual entries too — e.g. recording
+  /// an expense while travelling), pass the real paid amount/currency as
+  /// [originalAmount]/[originalCurrency] for display purposes only; they
+  /// never affect budget math.
   Future<void> addManualTransaction({
     required String merchantName,
     required double amount,
@@ -121,6 +124,9 @@ class FinanceRepository {
     DateTime? transactionDate,
     double reimbursableAmount = 0,
     String currency = 'MYR',
+    double? originalAmount,
+    String? originalCurrency,
+    bool pendingConversion = false,
   }) async {
     final date = transactionDate ?? DateTime.now();
     String? budgetID;
@@ -144,13 +150,18 @@ class FinanceRepository {
     final now = DateTime.now();
     final isCurrentMonth = date.year == now.year && date.month == now.month;
     double? spentBeforeThisMonth;
-    if (transactionType == TransactionType.expense &&
+    if (!pendingConversion &&
+        transactionType == TransactionType.expense &&
         isCurrentMonth &&
         budgetLimit != null &&
         budgetLimit > 0) {
       final existing = await currentMonthTransactions().first;
       spentBeforeThisMonth = existing
-          .where((t) => t.transactionType == TransactionType.expense)
+          .where(
+            (t) =>
+                t.transactionType == TransactionType.expense &&
+                !t.pendingConversion,
+          )
           .fold<double>(0, (total, t) => total + t.netAmount);
     }
 
@@ -171,6 +182,9 @@ class FinanceRepository {
           ? reimbursableAmount
           : 0,
       currency: currency,
+      originalAmount: originalAmount,
+      originalCurrency: originalCurrency,
+      pendingConversion: pendingConversion,
     );
     await _firestore.collection('transactions').add(transaction.toMap());
 
@@ -208,6 +222,9 @@ class FinanceRepository {
     String? note,
     required DateTime transactionDate,
     double reimbursableAmount = 0,
+    double? originalAmount,
+    String? originalCurrency,
+    bool pendingConversion = false,
   }) async {
     String? budgetID;
     if (transactionType == TransactionType.expense) {
@@ -224,6 +241,7 @@ class FinanceRepository {
     }
     await _firestore.collection('transactions').doc(transactionId).update({
       'budgetID': budgetID,
+      'pendingConversion': pendingConversion,
       'categoryID': transactionType == TransactionType.expense
           ? categoryID
           : null,
@@ -237,7 +255,61 @@ class FinanceRepository {
       'reimbursableAmount': transactionType == TransactionType.expense
           ? reimbursableAmount
           : 0,
+      'originalAmount': originalAmount,
+      'originalCurrency': originalCurrency,
       'updatedAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  /// Live MYR<->foreign exchange rate, for converting a manually-entered
+  /// foreign-currency amount to the official MYR figure at save time.
+  Future<double> fetchExchangeRate({
+    required String fromCode,
+    required String toCode,
+  }) async {
+    final idToken = await FirebaseAuth.instance.currentUser!.getIdToken();
+    final response = await ApiClient().get(
+      '/currency/rate?from_code=$fromCode&to_code=$toCode',
+      idToken: idToken!,
+    );
+    return (response['rate'] as num).toDouble();
+  }
+
+  /// Converts any transaction saved while offline in a foreign currency
+  /// (where [addManualTransaction] couldn't fetch a live rate, so it fell
+  /// back to storing the original foreign-currency figures as a
+  /// placeholder MYR amount) now that a rate can actually be fetched.
+  /// Safe to call opportunistically — a transaction that's still
+  /// unreachable (still offline) is simply left pending for next time.
+  Future<void> resolvePendingConversions() async {
+    final pending = await _firestore
+        .collection('transactions')
+        .where('userID', isEqualTo: _uid)
+        .where('pendingConversion', isEqualTo: true)
+        .get();
+    for (final doc in pending.docs) {
+      final data = doc.data();
+      final originalCurrency = data['originalCurrency'] as String?;
+      if (originalCurrency == null) continue;
+      try {
+        final rate = await fetchExchangeRate(
+          fromCode: originalCurrency,
+          toCode: 'MYR',
+        );
+        final placeholderAmount = (data['amount'] as num).toDouble();
+        final placeholderReimbursable =
+            (data['reimbursableAmount'] as num?)?.toDouble() ?? 0;
+        await doc.reference.update({
+          'amount': double.parse((placeholderAmount * rate).toStringAsFixed(2)),
+          'reimbursableAmount': double.parse(
+            (placeholderReimbursable * rate).toStringAsFixed(2),
+          ),
+          'pendingConversion': false,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } catch (_) {
+        continue;
+      }
+    }
   }
 }

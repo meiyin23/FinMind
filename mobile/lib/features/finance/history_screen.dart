@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/currency.dart';
 import '../../core/tap_scale.dart';
-import '../auth/auth_repository.dart';
 import 'add_transaction_screen.dart';
 import 'category.dart';
 import 'finance_repository.dart';
@@ -272,15 +271,9 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                       if (_searchQuery.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                          child: StreamBuilder<String>(
-                            stream: AuthRepository().homeCurrencyStream(),
-                            builder: (context, currencySnap) {
-                              return _SearchSummaryBar(
-                                transactions: transactions,
-                                scheme: scheme,
-                                currencyCode: currencySnap.data ?? 'MYR',
-                              );
-                            },
+                          child: _SearchSummaryBar(
+                            transactions: transactions,
+                            scheme: scheme,
                           ),
                         ),
                       Expanded(
@@ -385,16 +378,11 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
 class _SearchSummaryBar extends StatelessWidget {
   final List<TransactionModel> transactions;
   final ColorScheme scheme;
-  final String currencyCode;
-  const _SearchSummaryBar({
-    required this.transactions,
-    required this.scheme,
-    required this.currencyCode,
-  });
+  const _SearchSummaryBar({required this.transactions, required this.scheme});
 
   @override
   Widget build(BuildContext context) {
-    final symbol = currencySymbol(currencyCode);
+    final symbol = currencySymbol('MYR');
     final spent = transactions
         .where((t) => t.transactionType == TransactionType.expense)
         .fold<double>(0, (sum, t) => sum + t.amount);
@@ -575,12 +563,27 @@ class _HistoryTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '$sign $symbol ${transaction.amount.toStringAsFixed(2)}',
+                  transaction.hasOriginalCurrency
+                      ? '$sign ${currencySymbol(transaction.originalCurrency!)} '
+                            '${transaction.originalAmount!.toStringAsFixed(2)}'
+                      : '$sign $symbol ${transaction.amount.toStringAsFixed(2)}',
                   style: TextStyle(
                     color: amountColor,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
+                if (transaction.hasOriginalCurrency)
+                  Text(
+                    transaction.pendingConversion
+                        ? 'Pending conversion'
+                        : '≈ $symbol ${transaction.amount.toStringAsFixed(2)}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: transaction.pendingConversion
+                          ? scheme.error
+                          : scheme.onSurfaceVariant,
+                    ),
+                  ),
                 const SizedBox(height: 2),
                 Text(
                   transaction.entryMethod == EntryMethod.ocr ? 'OCR' : 'MANUAL',

@@ -19,8 +19,18 @@ class TransactionModel {
   final String? note;
   final double reimbursableAmount;
   final String currency;
+  final double? originalAmount;
+  final String? originalCurrency;
+  final bool pendingConversion;
 
   double get netAmount => amount - reimbursableAmount;
+
+  /// True when this was recorded in a foreign currency and converted to
+  /// MYR at entry time (FR-02l-style conversion, but for manual entries
+  /// too) — [amount]/[currency] is always the official MYR figure that
+  /// counts toward budgets/aggregates; [originalAmount]/[originalCurrency]
+  /// is what the user actually paid, kept only for display.
+  bool get hasOriginalCurrency => originalCurrency != null;
 
   TransactionModel({
     required this.id,
@@ -35,6 +45,9 @@ class TransactionModel {
     this.note,
     this.reimbursableAmount = 0,
     this.currency = 'MYR',
+    this.originalAmount,
+    this.originalCurrency,
+    this.pendingConversion = false,
   });
 
   factory TransactionModel.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -56,6 +69,9 @@ class TransactionModel {
       note: d['note'] as String?,
       reimbursableAmount: (d['reimbursableAmount'] as num?)?.toDouble() ?? 0,
       currency: d['currency'] as String? ?? 'MYR',
+      originalAmount: (d['originalAmount'] as num?)?.toDouble(),
+      originalCurrency: d['originalCurrency'] as String?,
+      pendingConversion: d['pendingConversion'] as bool? ?? false,
     );
   }
 
@@ -74,6 +90,9 @@ class TransactionModel {
       'note': note,
       'reimbursableAmount': reimbursableAmount,
       'currency': currency,
+      'originalAmount': originalAmount,
+      'originalCurrency': originalCurrency,
+      'pendingConversion': pendingConversion,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     };

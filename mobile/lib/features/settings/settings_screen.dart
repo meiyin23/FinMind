@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/accent_colors.dart';
 import '../../core/api_client.dart';
-import '../../core/currency.dart';
+import '../../core/text_scale.dart';
 import '../auth/auth_repository.dart';
 import '../finance/finance_repository.dart';
+import '../finance/models.dart';
+import 'appearance_screen.dart';
 
 /// Account Settings Module (CP1 Fig 3.42). Reachable by tapping the avatar
 /// on the Dashboard.
@@ -21,30 +24,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _authRepository = AuthRepository();
   final _financeRepository = FinanceRepository();
   final _budgetController = TextEditingController();
+  final _budgetFocusNode = FocusNode();
   bool _isSavingBudget = false;
   bool _isDeletingAccount = false;
-  String _currencyCode = 'MYR';
-  StreamSubscription<String>? _currencySub;
+  StreamSubscription<BudgetModel?>? _budgetSub;
 
   @override
   void initState() {
     super.initState();
-    _financeRepository.currentMonthBudget().first.then((budget) {
-      if (mounted && budget != null) {
-        setState(
-          () => _budgetController.text = budget.budgetLimit.toStringAsFixed(0),
-        );
-      }
-    });
-    _currencySub = _authRepository.homeCurrencyStream().listen((code) {
-      if (mounted) setState(() => _currencyCode = code);
+    // A live subscription, not a one-time fetch, so the field stays
+    // correct if the budget changes from elsewhere while this screen is
+    // open. Skipped while the field is focused so it doesn't clobber
+    // in-progress typing.
+    _budgetSub = _financeRepository.currentMonthBudget().listen((budget) {
+      if (!mounted || budget == null) return;
+      setState(() {
+        if (!_budgetFocusNode.hasFocus) {
+          _budgetController.text = budget.budgetLimit.toStringAsFixed(0);
+        }
+      });
     });
   }
 
   @override
   void dispose() {
-    _currencySub?.cancel();
+    _budgetSub?.cancel();
     _budgetController.dispose();
+    _budgetFocusNode.dispose();
     super.dispose();
   }
 
@@ -53,10 +59,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (value == null || value <= 0) return;
     setState(() => _isSavingBudget = true);
     try {
-      await _financeRepository.setMonthlyBudgetLimit(
-        value,
-        currency: _currencyCode,
-      );
+      await _financeRepository.setMonthlyBudgetLimit(value);
       if (mounted) {
         _showMessageDialog(
           title: 'Budget Updated',
@@ -178,59 +181,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _pickCurrency() async {
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) {
-        var query = '';
-        return SafeArea(
-          child: FractionallySizedBox(
-            heightFactor: 0.75,
-            child: StatefulBuilder(
-              builder: (context, setSheetState) {
-                final filtered = supportedCurrencies.where((c) {
-                  final q = query.toLowerCase();
-                  return c.code.toLowerCase().contains(q) ||
-                      c.label.toLowerCase().contains(q);
-                }).toList();
-                return Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                      child: TextField(
-                        autofocus: true,
-                        decoration: const InputDecoration(
-                          hintText: 'Search currency',
-                          prefixIcon: Icon(Icons.search_rounded),
-                        ),
-                        onChanged: (value) =>
-                            setSheetState(() => query = value),
-                      ),
-                    ),
-                    Expanded(
-                      child: ListView(
-                        children: [
-                          for (final c in filtered)
-                            ListTile(
-                              title: Text('${c.code} — ${c.label}'),
-                              trailing: Text(c.symbol),
-                              selected: c.code == _currencyCode,
-                              onTap: () => Navigator.pop(context, c.code),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        );
-      },
-    );
-    if (selected != null && selected != _currencyCode) {
-      await _authRepository.setHomeCurrency(selected);
+  String _themeModeLabel(ThemeMode mode) {
+    switch (mode) {
+      case ThemeMode.light:
+        return 'Light';
+      case ThemeMode.dark:
+        return 'Dark';
+      case ThemeMode.system:
+        return 'System';
     }
   }
 
@@ -316,12 +274,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Expanded(
                       child: TextField(
                         controller: _budgetController,
+                        focusNode: _budgetFocusNode,
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
                         decoration: InputDecoration(
-                          labelText:
-                              'Monthly budget limit (${currencySymbol(_currencyCode)})',
+                          labelText: 'Monthly budget limit (RM)',
                           filled: true,
                           fillColor: scheme.surface,
                           enabledBorder: OutlineInputBorder(
@@ -373,60 +331,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       stream: _authRepository.budgetWarningAlertsEnabled(),
                       builder: (context, snapshot) {
                         final enabled = snapshot.data ?? true;
-                        return SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          title: Text(
-                            'Budget warning alerts',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: scheme.onSurface,
-                            ),
+                        return _SettingsRow(
+                          scheme: scheme,
+                          icon: Icons.notifications_rounded,
+                          title: 'Budget warning alerts',
+                          subtitle: enabled ? 'On' : 'Off',
+                          trailing: Switch(
+                            value: enabled,
+                            onChanged: (v) => _authRepository
+                                .setBudgetWarningAlertsEnabled(v),
                           ),
-                          subtitle: Text(
-                            "Notify me when I'm near my limit",
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                          value: enabled,
-                          onChanged: (v) =>
-                              _authRepository.setBudgetWarningAlertsEnabled(v),
                         );
                       },
-                    ),
-                    const Divider(height: 24),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: _pickCurrency,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Currency',
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: scheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '$_currencyCode (${currencySymbol(_currencyCode)})',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            size: 18,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ],
-                      ),
                     ),
                   ],
                 ),
@@ -438,34 +354,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 scheme: scheme,
                 child: StreamBuilder<ThemeMode>(
                   stream: _authRepository.themeModeStream(),
-                  builder: (context, snapshot) {
-                    final mode = snapshot.data ?? ThemeMode.system;
-                    return SegmentedButton<ThemeMode>(
-                      segments: const [
-                        ButtonSegment(
-                          value: ThemeMode.system,
-                          label: Text('System'),
-                          icon: Icon(Icons.brightness_auto),
-                        ),
-                        ButtonSegment(
-                          value: ThemeMode.light,
-                          label: Text('Light'),
-                          icon: Icon(Icons.light_mode),
-                        ),
-                        ButtonSegment(
-                          value: ThemeMode.dark,
-                          label: Text('Dark'),
-                          icon: Icon(Icons.dark_mode),
-                        ),
-                      ],
-                      selected: {mode},
-                      onSelectionChanged: (selection) =>
-                          _authRepository.setThemeMode(selection.first),
+                  builder: (context, themeSnapshot) {
+                    final mode = themeSnapshot.data ?? ThemeMode.system;
+                    return StreamBuilder<String>(
+                      stream: _authRepository.accentColorKeyStream(),
+                      builder: (context, accentSnapshot) {
+                        final accentLabel = accentLabelFromKey(
+                          accentSnapshot.data,
+                        );
+                        return StreamBuilder<String>(
+                          stream: _authRepository.textScaleKeyStream(),
+                          builder: (context, textScaleSnapshot) {
+                            final textSizeLabel = textScaleLabelFromKey(
+                              textScaleSnapshot.data,
+                            );
+                            return _SettingsRow(
+                              scheme: scheme,
+                              icon: Icons.palette_rounded,
+                              title: 'Appearance',
+                              subtitle:
+                                  '${_themeModeLabel(mode)} · $accentLabel · $textSizeLabel',
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const AppearanceScreen(),
+                                ),
+                              ),
+                            );
+                          },
+                        );
+                      },
                     );
                   },
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 24),
+              _SectionLabel('ACCOUNT', scheme: scheme),
+              const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
@@ -499,6 +423,92 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _SettingsRow extends StatelessWidget {
+  final ColorScheme scheme;
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+  const _SettingsRow({
+    required this.scheme,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.onTap,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            _IconBadge(icon: icon, scheme: scheme),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (trailing != null)
+              trailing!
+            else if (onTap != null)
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: scheme.onSurfaceVariant,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _IconBadge extends StatelessWidget {
+  final IconData icon;
+  final ColorScheme scheme;
+  const _IconBadge({required this.icon, required this.scheme});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: scheme.primary.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(icon, size: 18, color: scheme.primary),
     );
   }
 }

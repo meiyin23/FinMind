@@ -27,7 +27,7 @@ def _net_expense_total(docs) -> float:
     total = 0.0
     for doc in docs:
         d = doc.to_dict()
-        if d.get("transactionType") == "Expense":
+        if d.get("transactionType") == "Expense" and not d.get("pendingConversion"):
             total += float(d.get("amount", 0)) - float(d.get("reimbursableAmount", 0) or 0)
     return total
 
@@ -209,7 +209,7 @@ def _handle_stats_query(db: Client, uid: str, now: datetime, question: str, extr
     amounts = []
     for doc in docs:
         d = doc.to_dict()
-        if d.get("transactionType") != "Expense":
+        if d.get("transactionType") != "Expense" or d.get("pendingConversion"):
             continue
         if category_hint and d.get("categoryID") != category_hint:
             continue

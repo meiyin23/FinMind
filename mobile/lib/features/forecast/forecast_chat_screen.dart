@@ -4,7 +4,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/currency.dart';
-import '../auth/auth_repository.dart';
 import 'forecast_repository.dart';
 
 class _ChatMessage {
@@ -34,7 +33,8 @@ class _ForecastChatScreenState extends State<ForecastChatScreen> {
   final _scrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
   bool _isLoading = false;
-  String _currencyCode = 'MYR';
+  // FinMind always budgets/forecasts in MYR.
+  static const _currencyCode = 'MYR';
 
   late final String _firstName;
 
@@ -43,9 +43,6 @@ class _ForecastChatScreenState extends State<ForecastChatScreen> {
     super.initState();
     final user = FirebaseAuth.instance.currentUser;
     _firstName = user?.displayName?.trim().split(' ').first ?? 'there';
-    AuthRepository().homeCurrencyStream().first.then((code) {
-      if (mounted) setState(() => _currencyCode = code);
-    });
   }
 
   @override

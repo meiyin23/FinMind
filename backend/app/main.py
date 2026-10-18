@@ -1,10 +1,11 @@
 from fastapi import Depends, FastAPI
 
 from app.core.firebase import verify_token
-from app.routers import account, finance, forecast, group_pool
+from app.routers import account, currency, finance, forecast, group_pool
 
 app = FastAPI(title="FinMind API")
 app.include_router(account.router)
+app.include_router(currency.router)
 app.include_router(finance.router)
 app.include_router(forecast.router)
 app.include_router(group_pool.router)

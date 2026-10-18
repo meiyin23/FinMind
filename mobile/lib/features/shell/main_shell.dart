@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/hero_icon_avatar.dart';
 import '../finance/add_transaction_screen.dart';
 import '../finance/dashboard_screen.dart';
+import '../finance/finance_repository.dart';
 import '../finance/history_screen.dart';
 import '../forecast/forecast_chat_screen.dart';
 import '../group_pool/groups_list_screen.dart';
@@ -18,8 +19,28 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    FinanceRepository().resolvePendingConversions();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      FinanceRepository().resolvePendingConversions();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

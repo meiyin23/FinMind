@@ -105,20 +105,37 @@ class AuthRepository {
     }, SetOptions(merge: true));
   }
 
-  Stream<String> homeCurrencyStream() {
+  Stream<String> accentColorKeyStream() {
     final uid = _auth.currentUser?.uid;
-    if (uid == null) return Stream.value('MYR');
+    if (uid == null) return Stream.value('green');
     return _firestore
         .collection('users')
         .doc(uid)
         .snapshots()
-        .map((doc) => doc.data()?['homeCurrency'] as String? ?? 'MYR');
+        .map((doc) => doc.data()?['accentColor'] as String? ?? 'green');
   }
 
-  Future<void> setHomeCurrency(String currencyCode) {
+  Future<void> setAccentColorKey(String key) {
     final uid = _auth.currentUser!.uid;
     return _firestore.collection('users').doc(uid).set({
-      'homeCurrency': currencyCode,
+      'accentColor': key,
+    }, SetOptions(merge: true));
+  }
+
+  Stream<String> textScaleKeyStream() {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return Stream.value('default');
+    return _firestore
+        .collection('users')
+        .doc(uid)
+        .snapshots()
+        .map((doc) => doc.data()?['textScale'] as String? ?? 'default');
+  }
+
+  Future<void> setTextScaleKey(String key) {
+    final uid = _auth.currentUser!.uid;
+    return _firestore.collection('users').doc(uid).set({
+      'textScale': key,
     }, SetOptions(merge: true));
   }
 

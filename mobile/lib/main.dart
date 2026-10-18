@@ -3,8 +3,11 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import 'core/accent_colors.dart';
+import 'core/app_messenger.dart';
 import 'core/app_theme.dart';
 import 'core/notifications_service.dart';
+import 'core/text_scale.dart';
 import 'features/auth/auth_gate.dart';
 import 'features/auth/auth_repository.dart';
 import 'firebase_options.dart';
@@ -33,26 +36,58 @@ class MainApp extends StatelessWidget {
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, authSnapshot) {
         if (authSnapshot.data == null) {
-          return _buildApp(ThemeMode.system);
+          return _buildApp(ThemeMode.system, AppTheme.defaultAccent, 1.0);
         }
         return StreamBuilder<ThemeMode>(
           stream: AuthRepository().themeModeStream(),
           builder: (context, themeSnapshot) {
-            return _buildApp(themeSnapshot.data ?? ThemeMode.system);
+            return StreamBuilder<String>(
+              stream: AuthRepository().accentColorKeyStream(),
+              builder: (context, accentSnapshot) {
+                final accent = accentColorFromKey(accentSnapshot.data);
+                return StreamBuilder<String>(
+                  stream: AuthRepository().textScaleKeyStream(),
+                  builder: (context, textScaleSnapshot) {
+                    final textScale = textScaleFromKey(
+                      textScaleSnapshot.data,
+                    );
+                    return _buildApp(
+                      themeSnapshot.data ?? ThemeMode.system,
+                      accent,
+                      textScale,
+                    );
+                  },
+                );
+              },
+            );
           },
         );
       },
     );
   }
 
-  Widget _buildApp(ThemeMode themeMode) {
+  Widget _buildApp(ThemeMode themeMode, Color accent, double textScale) {
     return MaterialApp(
       title: 'FinMind',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      scaffoldMessengerKey: rootScaffoldMessengerKey,
+      theme: AppTheme.light(accent),
+      darkTheme: AppTheme.dark(accent),
       themeMode: themeMode,
       scrollBehavior: AppScrollBehavior(),
+      builder: (context, child) {
+        return MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: AnimatedTheme(
+            data: Theme.of(context),
+            duration: themeTransitionDuration,
+            curve: Curves.easeInOut,
+            child: child!,
+          ),
+        );
+      },
       home: const AuthGate(),
     );
   }

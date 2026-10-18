@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/api_client.dart';
+import '../../core/app_messenger.dart';
 import '../../core/currency.dart';
 import '../../core/hero_icon_avatar.dart';
 import '../../core/segmented_toggle.dart';
 import '../../core/tap_scale.dart';
-import '../auth/auth_repository.dart';
 import 'batch_scan_review_screen.dart';
 import 'category.dart';
 import 'finance_repository.dart';
@@ -44,7 +44,13 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   bool _isFromScan = false;
   DateTime _selectedDate = DateTime.now();
   String? _errorMessage;
+  // The currency this specific transaction is being entered in — MYR by
+  // default, since FinMind always records in MYR, but changeable per
+  // transaction for the "paid in a foreign currency while travelling"
+  // case (converted to MYR at save time; see _resolveAmountForSave).
   String _currencyCode = 'MYR';
+  double? _scanOriginalAmount;
+  String? _scanOriginalCurrency;
 
   @override
   void initState() {
@@ -52,11 +58,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     final existing = widget.existingTransaction;
     if (existing != null) {
       _isIncome = existing.transactionType == TransactionType.income;
-      _amountController.text = existing.amount.toStringAsFixed(2);
       _merchantController.text = existing.merchantName;
       _noteController.text = existing.note ?? '';
       _selectedDate = existing.transactionDate;
-      _currencyCode = existing.currency;
+      if (existing.hasOriginalCurrency) {
+        // Edit what was actually entered, not the converted MYR figure.
+        _currencyCode = existing.originalCurrency!;
+        _amountController.text = existing.originalAmount!.toStringAsFixed(2);
+      } else {
+        _currencyCode = 'MYR';
+        _amountController.text = existing.amount.toStringAsFixed(2);
+      }
       if (!_isIncome) {
         _selectedCategory = ExpenseCategory.fromId(existing.categoryID);
         if (existing.reimbursableAmount > 0) {
@@ -64,10 +76,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               .toStringAsFixed(2);
         }
       }
-    } else {
-      AuthRepository().homeCurrencyStream().first.then((code) {
-        if (mounted) setState(() => _currencyCode = code);
-      });
     }
     _merchantFocusNode.addListener(() {
       if (!_merchantFocusNode.hasFocus) _suggestCategory();
@@ -147,7 +155,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         idToken: idToken!,
         fileBytes: bytes,
         filename: image.name,
-        fields: {'target_currency': _currencyCode},
+        fields: const {'target_currency': 'MYR'},
       );
 
       _merchantController.text = (draft['merchant_name'] as String?) ?? '';
@@ -159,12 +167,16 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       final parsedDate = DateTime.tryParse(
         draft['transaction_date'] as String? ?? '',
       );
+      final originalCurrency = draft['original_currency'] as String?;
+      final originalAmountNum = draft['original_amount'] as num?;
 
       if (!mounted) return;
       setState(() {
         _isScanMode = false;
         _isFromScan = true;
-        _currencyCode = (draft['currency'] as String?) ?? _currencyCode;
+        _currencyCode = 'MYR';
+        _scanOriginalAmount = originalAmountNum?.toDouble();
+        _scanOriginalCurrency = originalCurrency;
         if (parsedDate != null) _selectedDate = parsedDate;
       });
 
@@ -176,15 +188,14 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             ),
           ),
         );
-      } else if (draft['original_currency'] != null) {
-        final originalAmount = (draft['original_amount'] as num)
-            .toStringAsFixed(2);
-        final originalCurrency = draft['original_currency'] as String;
+      } else if (originalCurrency != null) {
+        final originalAmountText = originalAmountNum!.toStringAsFixed(2);
         final rate = (draft['exchange_rate'] as num).toStringAsFixed(4);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Converted $originalCurrency $originalAmount to $_currencyCode at today\'s rate ($rate).',
+              'Converted $originalCurrency $originalAmountText to MYR at '
+              'today\'s rate ($rate).',
             ),
           ),
         );
@@ -228,7 +239,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         '/transactions/scan-batch',
         idToken: idToken!,
         files: files,
-        fields: {'target_currency': _currencyCode},
+        fields: const {'target_currency': 'MYR'},
       );
       final results = (response['results'] as List)
           .cast<Map<String, dynamic>>();
@@ -265,6 +276,108 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     if (picked != null) setState(() => _selectedDate = picked);
   }
 
+  Future<void> _pickTransactionCurrency() async {
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) {
+        var query = '';
+        return SafeArea(
+          child: FractionallySizedBox(
+            heightFactor: 0.75,
+            child: StatefulBuilder(
+              builder: (context, setSheetState) {
+                final filtered = supportedCurrencies.where((c) {
+                  final q = query.toLowerCase();
+                  return c.code.toLowerCase().contains(q) ||
+                      c.label.toLowerCase().contains(q);
+                }).toList();
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                      child: TextField(
+                        autofocus: true,
+                        decoration: const InputDecoration(
+                          hintText: 'Search currency',
+                          prefixIcon: Icon(Icons.search_rounded),
+                        ),
+                        onChanged: (value) =>
+                            setSheetState(() => query = value),
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView(
+                        children: [
+                          for (final c in filtered)
+                            ListTile(
+                              title: Text('${c.code} — ${c.label}'),
+                              trailing: Text(c.symbol),
+                              selected: c.code == _currencyCode,
+                              onTap: () => Navigator.pop(context, c.code),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+    if (selected != null) setState(() => _currencyCode = selected);
+  }
+
+  /// Resolves what actually gets saved to Firestore: [amount]/[reimbursable]
+  /// are whatever the user typed, in whatever currency is currently active
+  /// for this entry. Returns the official MYR figures plus the original
+  /// paid amount/currency for display (null/null when it was already MYR),
+  /// and whether conversion is still pending. If a live rate can't be
+  /// fetched (e.g. no connection while travelling), the entry is still
+  /// saved — with the foreign-currency figures held as a placeholder MYR
+  /// amount and pendingConversion set, so it converts automatically once
+  /// a connection is available (see FinanceRepository.resolvePendingConversions).
+  Future<(double, double, double?, String?, bool)> _resolveAmountForSave(
+    double amount,
+    double reimbursable,
+  ) async {
+    if (_isFromScan) {
+      // The scan pipeline already converted to MYR server-side; whatever
+      // original currency it detected was captured separately.
+      return (
+        amount,
+        reimbursable,
+        _scanOriginalAmount,
+        _scanOriginalCurrency,
+        false,
+      );
+    }
+    if (_currencyCode == 'MYR') {
+      return (amount, reimbursable, null, null, false);
+    }
+    try {
+      final rate = await FinanceRepository().fetchExchangeRate(
+        fromCode: _currencyCode,
+        toCode: 'MYR',
+      );
+      final convertedAmount = double.parse((amount * rate).toStringAsFixed(2));
+      final convertedReimbursable = double.parse(
+        (reimbursable * rate).toStringAsFixed(2),
+      );
+      return (
+        convertedAmount,
+        convertedReimbursable,
+        amount,
+        _currencyCode,
+        false,
+      );
+    } catch (e) {
+      return (amount, reimbursable, amount, _currencyCode, true);
+    }
+  }
+
   Future<void> _save() async {
     final amount = double.tryParse(_amountController.text.trim());
     setState(() => _errorMessage = null);
@@ -298,11 +411,19 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
     setState(() => _isSaving = true);
     try {
+      final (
+        officialAmount,
+        officialReimbursable,
+        originalAmount,
+        originalCurrency,
+        pendingConversion,
+      ) = await _resolveAmountForSave(amount, _isIncome ? 0 : reimbursable);
+
       if (_isEditing) {
         await FinanceRepository().updateTransaction(
           transactionId: widget.existingTransaction!.id,
           merchantName: _merchantController.text.trim(),
-          amount: amount,
+          amount: officialAmount,
           transactionType: _isIncome
               ? TransactionType.income
               : TransactionType.expense,
@@ -311,12 +432,15 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               ? null
               : _noteController.text.trim(),
           transactionDate: _selectedDate,
-          reimbursableAmount: _isIncome ? 0 : reimbursable,
+          reimbursableAmount: officialReimbursable,
+          originalAmount: originalAmount,
+          originalCurrency: originalCurrency,
+          pendingConversion: pendingConversion,
         );
       } else {
         await FinanceRepository().addManualTransaction(
           merchantName: _merchantController.text.trim(),
-          amount: amount,
+          amount: officialAmount,
           transactionType: _isIncome
               ? TransactionType.income
               : TransactionType.expense,
@@ -326,11 +450,26 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               : _noteController.text.trim(),
           entryMethod: _isFromScan ? EntryMethod.ocr : EntryMethod.manual,
           transactionDate: _selectedDate,
-          reimbursableAmount: _isIncome ? 0 : reimbursable,
-          currency: _currencyCode,
+          reimbursableAmount: officialReimbursable,
+          originalAmount: originalAmount,
+          originalCurrency: originalCurrency,
+          pendingConversion: pendingConversion,
         );
       }
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        Navigator.pop(context);
+        if (pendingConversion) {
+          rootScaffoldMessengerKey.currentState?.showSnackBar(
+            SnackBar(
+              content: Text(
+                'Saved — no connection to fetch the $originalCurrency → MYR '
+                'rate right now. It\'ll convert automatically once you\'re '
+                'back online.',
+              ),
+            ),
+          );
+        }
+      }
     } catch (e) {
       setState(() => _errorMessage = 'Could not save: $e');
     } finally {
@@ -423,6 +562,49 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                     hintText: '0.00',
                   ),
                 ),
+                if (!_isFromScan) ...[
+                  const SizedBox(height: 10),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: _pickTransactionCurrency,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.public_rounded,
+                            size: 16,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Paid in $_currencyCode',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (_currencyCode != 'MYR') ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Converted to MYR using a live exchange rate when saved.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
                 const SizedBox(height: 20),
                 TextField(
                   controller: _merchantController,

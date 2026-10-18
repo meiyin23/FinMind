@@ -69,9 +69,32 @@ class TransactionTile extends StatelessWidget {
                 ],
               ),
             ),
-            Text(
-              '$sign $symbol ${transaction.amount.toStringAsFixed(2)}',
-              style: TextStyle(color: amountColor, fontWeight: FontWeight.w700),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  transaction.hasOriginalCurrency
+                      ? '$sign ${currencySymbol(transaction.originalCurrency!)} '
+                            '${transaction.originalAmount!.toStringAsFixed(2)}'
+                      : '$sign $symbol ${transaction.amount.toStringAsFixed(2)}',
+                  style: TextStyle(
+                    color: amountColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (transaction.hasOriginalCurrency)
+                  Text(
+                    transaction.pendingConversion
+                        ? 'Pending conversion'
+                        : '≈ $symbol ${transaction.amount.toStringAsFixed(2)}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: transaction.pendingConversion
+                          ? scheme.error
+                          : scheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
             ),
           ],
         ),

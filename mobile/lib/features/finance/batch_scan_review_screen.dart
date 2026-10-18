@@ -15,6 +15,8 @@ class _DraftItem {
   ExpenseCategory? category;
   DateTime date;
   final String currency;
+  final double? originalAmount;
+  final String? originalCurrency;
 
   _DraftItem({
     required this.filename,
@@ -24,6 +26,8 @@ class _DraftItem {
     required String? categoryId,
     required this.date,
     this.currency = 'MYR',
+    this.originalAmount,
+    this.originalCurrency,
   }) : included = error == null,
        amountController = TextEditingController(
          text: amount == null ? '' : amount.toStringAsFixed(2),
@@ -58,6 +62,8 @@ class _BatchScanReviewScreenState extends State<BatchScanReviewScreen> {
       categoryId: r['category'] as String?,
       date: parsedDate ?? DateTime.now(),
       currency: r['currency'] as String? ?? 'MYR',
+      originalAmount: (r['original_amount'] as num?)?.toDouble(),
+      originalCurrency: r['original_currency'] as String?,
     );
   }).toList();
 
@@ -114,6 +120,8 @@ class _BatchScanReviewScreenState extends State<BatchScanReviewScreen> {
           entryMethod: EntryMethod.ocr,
           transactionDate: item.date,
           currency: item.currency,
+          originalAmount: item.originalAmount,
+          originalCurrency: item.originalCurrency,
         );
       }
       if (mounted) Navigator.pop(context, true);

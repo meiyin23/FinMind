@@ -18,6 +18,12 @@ import 'transaction_tile.dart';
 /// fading in simultaneously.
 const _staggerStep = Duration(milliseconds: 70);
 
+/// Fixed regardless of the user's chosen accent color — these carry a
+/// specific safe/over-budget (or positive/negative) meaning, not a
+/// decorative brand color, so they must never change with theming.
+const _safeColor = Color(0xFF22C55E);
+const _dangerColor = Color(0xFFEF4444);
+
 extension _Reveal on Widget {
   Widget revealed(int index) {
     return animate(delay: _staggerStep * index)
@@ -54,16 +60,12 @@ class DashboardScreen extends StatelessWidget {
         children: [
           const _AmbientGlow(),
           SafeArea(
-            child: StreamBuilder<String>(
-              stream: AuthRepository().homeCurrencyStream(),
-              builder: (context, currencySnap) {
-                final homeCurrency = currencySnap.data ?? 'MYR';
-                return StreamBuilder<BudgetModel?>(
-                  stream: repository.currentMonthBudget(),
-                  builder: (context, budgetSnap) {
-                    return StreamBuilder<List<TransactionModel>>(
-                      stream: repository.currentMonthTransactions(),
-                      builder: (context, txSnap) {
+            child: StreamBuilder<BudgetModel?>(
+              stream: repository.currentMonthBudget(),
+              builder: (context, budgetSnap) {
+                return StreamBuilder<List<TransactionModel>>(
+                  stream: repository.currentMonthTransactions(),
+                  builder: (context, txSnap) {
                         final budget = budgetSnap.data;
                         final transactions =
                             txSnap.data ?? const <TransactionModel>[];
@@ -75,21 +77,27 @@ class DashboardScreen extends StatelessWidget {
                         final totalExpense = transactions
                             .where(
                               (t) =>
-                                  t.transactionType == TransactionType.expense,
+                                  t.transactionType ==
+                                      TransactionType.expense &&
+                                  !t.pendingConversion,
                             )
                             .fold<double>(0, (sum, t) => sum + t.netAmount);
                         final totalIncome = transactions
                             .where(
                               (t) =>
-                                  t.transactionType == TransactionType.income,
+                                  t.transactionType ==
+                                      TransactionType.income &&
+                                  !t.pendingConversion,
                             )
                             .fold<double>(0, (sum, t) => sum + t.amount);
                         final netCashFlow = totalIncome - totalExpense;
 
                         final categoryTotals = <ExpenseCategory, double>{};
                         for (final t in transactions) {
-                          if (t.transactionType != TransactionType.expense)
+                          if (t.transactionType != TransactionType.expense ||
+                              t.pendingConversion) {
                             continue;
+                          }
                           final cat = ExpenseCategory.fromId(t.categoryID);
                           categoryTotals[cat] =
                               (categoryTotals[cat] ?? 0) + t.netAmount;
@@ -119,7 +127,7 @@ class DashboardScreen extends StatelessWidget {
                                         ? _SetBudgetCard(
                                             repository: repository,
                                             scheme: scheme,
-                                            currencyCode: homeCurrency,
+                                            currencyCode: 'MYR',
                                           )
                                         : _BudgetCard(
                                             budget: budget,
@@ -133,7 +141,7 @@ class DashboardScreen extends StatelessWidget {
                                   income: totalIncome,
                                   netCashFlow: netCashFlow,
                                   scheme: scheme,
-                                  currencyCode: homeCurrency,
+                                  currencyCode: 'MYR',
                                 ).revealed(step++),
                                 const SizedBox(height: 24),
                                 _SectionTitle(
@@ -156,7 +164,7 @@ class DashboardScreen extends StatelessWidget {
                                   _TopCategories(
                                     entries: topCategories.take(3).toList(),
                                     scheme: scheme,
-                                    currencyCode: homeCurrency,
+                                    currencyCode: 'MYR',
                                   ).revealed(step++),
                                   const SizedBox(height: 28),
                                 ],
@@ -190,9 +198,7 @@ class DashboardScreen extends StatelessWidget {
                       },
                     );
                   },
-                );
-              },
-            ),
+                ),
           ),
         ],
       ),
@@ -394,7 +400,7 @@ class _BudgetCard extends StatelessWidget {
         ? 0.0
         : (spent / budget.budgetLimit).clamp(0.0, 1.0);
     final textTheme = Theme.of(context).textTheme;
-    final symbol = currencySymbol(budget.currency);
+    final symbol = currencySymbol('MYR');
     final sortedCategories = categoryTotals.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final totalCategorySpent = categoryTotals.values.fold<double>(
@@ -543,7 +549,7 @@ class _StatsRow extends StatelessWidget {
             label: 'Income',
             value: income,
             scheme: scheme,
-            valueColor: scheme.primary,
+            valueColor: _safeColor,
             currencyCode: currencyCode,
           ),
         ),
@@ -553,7 +559,7 @@ class _StatsRow extends StatelessWidget {
             label: 'Net cash flow',
             value: netCashFlow,
             scheme: scheme,
-            valueColor: netCashFlow >= 0 ? scheme.primary : scheme.error,
+            valueColor: netCashFlow >= 0 ? _safeColor : _dangerColor,
             currencyCode: currencyCode,
           ),
         ),
@@ -943,9 +949,7 @@ class _CategoryBreakdownBarState extends State<_CategoryBreakdownBar>
 
   @override
   Widget build(BuildContext context) {
-    final glowColor = widget.isOverBudget
-        ? widget.scheme.error
-        : widget.scheme.primary;
+    final glowColor = widget.isOverBudget ? _dangerColor : _safeColor;
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: widget.progress),
