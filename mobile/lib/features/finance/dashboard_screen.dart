@@ -10,6 +10,7 @@ import '../settings/settings_screen.dart';
 import 'add_transaction_screen.dart';
 import 'category.dart';
 import 'finance_repository.dart';
+import 'history_screen.dart';
 import 'models.dart';
 import 'transaction_tile.dart';
 
@@ -165,6 +166,16 @@ class DashboardScreen extends StatelessWidget {
                                     entries: topCategories.take(3).toList(),
                                     scheme: scheme,
                                     currencyCode: 'MYR',
+                                    onTap: (category) =>
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                TransactionHistoryScreen(
+                                                  initialCategoryFilter:
+                                                      category.id,
+                                                ),
+                                          ),
+                                        ),
                                   ).revealed(step++),
                                   const SizedBox(height: 28),
                                 ],
@@ -782,10 +793,12 @@ class _TopCategories extends StatelessWidget {
   final List<MapEntry<ExpenseCategory, double>> entries;
   final ColorScheme scheme;
   final String currencyCode;
+  final ValueChanged<ExpenseCategory>? onTap;
   const _TopCategories({
     required this.entries,
     required this.scheme,
     required this.currencyCode,
+    this.onTap,
   });
 
   @override
@@ -795,30 +808,34 @@ class _TopCategories extends StatelessWidget {
       spacing: 10,
       runSpacing: 10,
       children: entries.map((e) {
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: e.key.color.withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: e.key.color.withValues(alpha: 0.35)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CircleAvatar(
-                radius: 10,
-                backgroundColor: e.key.color,
-                child: Icon(e.key.icon, size: 12, color: Colors.white),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '${e.key.label} · $symbol ${e.value.toStringAsFixed(2)}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
+        return InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap == null ? null : () => onTap!(e.key),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: e.key.color.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: e.key.color.withValues(alpha: 0.35)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircleAvatar(
+                  radius: 10,
+                  backgroundColor: e.key.color,
+                  child: Icon(e.key.icon, size: 12, color: Colors.white),
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Text(
+                  '${e.key.label} · $symbol ${e.value.toStringAsFixed(2)}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       }).toList(),

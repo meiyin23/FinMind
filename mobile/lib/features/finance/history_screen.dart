@@ -64,7 +64,8 @@ String _relativeDay(DateTime date) {
 }
 
 class TransactionHistoryScreen extends StatefulWidget {
-  const TransactionHistoryScreen({super.key});
+  final String? initialCategoryFilter;
+  const TransactionHistoryScreen({super.key, this.initialCategoryFilter});
 
   @override
   State<TransactionHistoryScreen> createState() =>
@@ -76,6 +77,12 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   String? _categoryFilterId;
   final _searchController = TextEditingController();
   String _searchQuery = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _categoryFilterId = widget.initialCategoryFilter;
+  }
 
   @override
   void dispose() {
