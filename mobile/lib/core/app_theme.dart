@@ -1,15 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-/// Shared with the `AnimatedTheme` in main.dart so the whole app — buttons
-/// included — cross-fades color-theme switches at exactly the same speed.
 const themeTransitionDuration = Duration(milliseconds: 400);
 
 class AppTheme {
   static const defaultAccent = Color(0xFF16A34A);
 
-  static ThemeData light([Color accent = defaultAccent]) =>
-      _buildLight(accent);
+  static ThemeData light([Color accent = defaultAccent]) => _buildLight(accent);
   static ThemeData dark([Color accent = defaultAccent]) => _buildDark(accent);
 
   static ThemeData _buildLight(Color accent) {
@@ -20,10 +16,6 @@ class AppTheme {
     return _finish(scheme);
   }
 
-  /// Dark mode hand-tunes everything except the accent itself, which is
-  /// brightened toward white so any chosen color stays legible against the
-  /// near-black background — the same relationship the original fixed
-  /// mint-green primary (#6EE787) had to its light-mode seed (#16A34A).
   static ThemeData _buildDark(Color accent) {
     final brightAccent = Color.lerp(accent, Colors.white, 0.35)!;
     final onAccent =
@@ -54,11 +46,39 @@ class AppTheme {
     return _finish(scheme, linkColor: const Color(0xFF6EA8DC));
   }
 
+  static const _sfProText = '.SF Pro Text';
+  static const _sfProDisplay = '.SF Pro Display';
+
   static ThemeData _finish(ColorScheme scheme, {Color? linkColor}) {
     final base = ThemeData(colorScheme: scheme, useMaterial3: true);
-    final textTheme = GoogleFonts.plusJakartaSansTextTheme(
-      base.textTheme,
-    ).apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface);
+    final sfProTextTheme = base.textTheme.apply(
+      fontFamily: _sfProText,
+      bodyColor: scheme.onSurface,
+      displayColor: scheme.onSurface,
+    );
+    final textTheme = sfProTextTheme.copyWith(
+      displayLarge: sfProTextTheme.displayLarge?.copyWith(
+        fontFamily: _sfProDisplay,
+      ),
+      displayMedium: sfProTextTheme.displayMedium?.copyWith(
+        fontFamily: _sfProDisplay,
+      ),
+      displaySmall: sfProTextTheme.displaySmall?.copyWith(
+        fontFamily: _sfProDisplay,
+      ),
+      headlineLarge: sfProTextTheme.headlineLarge?.copyWith(
+        fontFamily: _sfProDisplay,
+      ),
+      headlineMedium: sfProTextTheme.headlineMedium?.copyWith(
+        fontFamily: _sfProDisplay,
+      ),
+      headlineSmall: sfProTextTheme.headlineSmall?.copyWith(
+        fontFamily: _sfProDisplay,
+      ),
+      titleLarge: sfProTextTheme.titleLarge?.copyWith(
+        fontFamily: _sfProDisplay,
+      ),
+    );
     return base.copyWith(
       textTheme: textTheme,
       scaffoldBackgroundColor: scheme.surface,
