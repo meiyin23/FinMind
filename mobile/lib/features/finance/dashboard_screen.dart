@@ -5,7 +5,6 @@ import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../core/animated_counter.dart';
 import '../../core/currency.dart';
-import '../../core/tap_scale.dart';
 import '../auth/auth_repository.dart';
 import '../settings/settings_screen.dart';
 import 'add_transaction_screen.dart';
@@ -39,14 +38,7 @@ extension _Reveal on Widget {
 /// endpoints (which would maintain Budget.spentAmount) aren't built.
 class DashboardScreen extends StatelessWidget {
   final VoidCallback? onSeeAllTransactions;
-  final VoidCallback? onOpenForecast;
-  final VoidCallback? onOpenGroups;
-  const DashboardScreen({
-    super.key,
-    this.onSeeAllTransactions,
-    this.onOpenForecast,
-    this.onOpenGroups,
-  });
+  const DashboardScreen({super.key, this.onSeeAllTransactions});
 
   @override
   Widget build(BuildContext context) {
@@ -123,29 +115,22 @@ class DashboardScreen extends StatelessWidget {
                             StreamBuilder<User?>(
                               stream: FirebaseAuth.instance.userChanges(),
                               initialData: user,
-                              builder: (context, userSnap) => _DashboardHero(
+                              builder: (context, userSnap) => _Header(
                                 user: userSnap.data ?? user,
                                 scheme: scheme,
-                                repository: repository,
-                                budget: budget,
-                                spent: totalExpense,
-                                categoryTotals: categoryTotals,
-                                income: totalIncome,
-                                netCashFlow: netCashFlow,
                               ),
                             ).revealed(step++),
+                            const SizedBox(height: 20),
+                            _DashboardHero(
+                              scheme: scheme,
+                              repository: repository,
+                              budget: budget,
+                              spent: totalExpense,
+                              categoryTotals: categoryTotals,
+                              income: totalIncome,
+                              netCashFlow: netCashFlow,
+                            ).revealed(step++),
                             const SizedBox(height: 24),
-                            _SectionTitle(
-                              'Quick Actions',
-                              scheme: scheme,
-                            ).revealed(step++),
-                            const SizedBox(height: 12),
-                            _ShortcutsRow(
-                              scheme: scheme,
-                              onOpenForecast: onOpenForecast,
-                              onOpenGroups: onOpenGroups,
-                            ).revealed(step++),
-                            const SizedBox(height: 28),
                             if (topCategories.isNotEmpty) ...[
                               _SectionTitle(
                                 'Top categories this month',
@@ -236,25 +221,10 @@ class DashboardScreen extends StatelessWidget {
   }
 }
 
-class _DashboardHero extends StatelessWidget {
+class _Header extends StatelessWidget {
   final User? user;
   final ColorScheme scheme;
-  final FinanceRepository repository;
-  final BudgetModel? budget;
-  final double spent;
-  final Map<ExpenseCategory, double> categoryTotals;
-  final double income;
-  final double netCashFlow;
-  const _DashboardHero({
-    required this.user,
-    required this.scheme,
-    required this.repository,
-    required this.budget,
-    required this.spent,
-    required this.categoryTotals,
-    required this.income,
-    required this.netCashFlow,
-  });
+  const _Header({required this.user, required this.scheme});
 
   String get _greeting {
     final hour = DateTime.now().hour;
@@ -277,6 +247,70 @@ class _DashboardHero extends StatelessWidget {
     return (parts.first.substring(0, 1) + parts.last.substring(0, 1))
         .toUpperCase();
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _greeting,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              Text(
+                _firstName.isEmpty ? 'there' : _firstName,
+                style: textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+        InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+          child: CircleAvatar(
+            radius: 22,
+            backgroundColor: scheme.surfaceContainerHighest,
+            child: Text(
+              _initials,
+              style: TextStyle(
+                color: scheme.onSurface,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DashboardHero extends StatelessWidget {
+  final ColorScheme scheme;
+  final FinanceRepository repository;
+  final BudgetModel? budget;
+  final double spent;
+  final Map<ExpenseCategory, double> categoryTotals;
+  final double income;
+  final double netCashFlow;
+  const _DashboardHero({
+    required this.scheme,
+    required this.repository,
+    required this.budget,
+    required this.spent,
+    required this.categoryTotals,
+    required this.income,
+    required this.netCashFlow,
+  });
 
   Future<void> _promptSetBudget(BuildContext context) async {
     final controller = TextEditingController();
@@ -315,7 +349,6 @@ class _DashboardHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     final symbol = currencySymbol('MYR');
     final bg1 = Color.lerp(scheme.primary, Colors.black, 0.45)!;
     final bg2 = Color.lerp(scheme.primary, Colors.black, 0.78)!;
@@ -334,48 +367,6 @@ class _DashboardHero extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _greeting,
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: Colors.white70,
-                      ),
-                    ),
-                    Text(
-                      _firstName.isEmpty ? 'there' : _firstName,
-                      style: textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              InkWell(
-                borderRadius: BorderRadius.circular(22),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                ),
-                child: CircleAvatar(
-                  radius: 22,
-                  backgroundColor: Colors.white.withValues(alpha: 0.16),
-                  child: Text(
-                    _initials,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 22),
           if (budget == null)
             _HeroSetBudgetPrompt(onTap: () => _promptSetBudget(context))
           else
@@ -688,123 +679,6 @@ class _CategoryLegend extends StatelessWidget {
             ],
           ),
       ],
-    );
-  }
-}
-
-const kScanReceiptHeroTag = 'scan-receipt-hero';
-
-class _ShortcutsRow extends StatelessWidget {
-  final ColorScheme scheme;
-  final VoidCallback? onOpenForecast;
-  final VoidCallback? onOpenGroups;
-  const _ShortcutsRow({
-    required this.scheme,
-    this.onOpenForecast,
-    this.onOpenGroups,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _ShortcutButton(
-            icon: Icons.document_scanner_rounded,
-            label: 'Scan Receipt',
-            scheme: scheme,
-            heroTag: kScanReceiptHeroTag,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => const AddTransactionScreen(
-                  initialScanMode: true,
-                  heroTag: kScanReceiptHeroTag,
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _ShortcutButton(
-            icon: Icons.psychology_alt_rounded,
-            label: 'Ask FinMind',
-            scheme: scheme,
-            onTap: onOpenForecast ?? () {},
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _ShortcutButton(
-            icon: Icons.call_split_rounded,
-            label: 'Split Bill',
-            scheme: scheme,
-            onTap: onOpenGroups ?? () {},
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// A square icon tile with its label sitting below, outside the tile —
-/// not a single bordered card wrapping both, per the reference layout.
-class _ShortcutButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final ColorScheme scheme;
-  final VoidCallback onTap;
-  final String? heroTag;
-  const _ShortcutButton({
-    required this.icon,
-    required this.label,
-    required this.scheme,
-    required this.onTap,
-    this.heroTag,
-  });
-
-  // A neutral slate, used only here — distinct from the brand green
-  // (already the bottom nav's selected-tab color) and from every expense
-  // category color, so these badges don't visually collide with either.
-  static const _accentColor = Color(0xFF64748B);
-
-  @override
-  Widget build(BuildContext context) {
-    final iconBox = Container(
-      width: 84,
-      height: 84,
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Center(child: Icon(icon, color: _accentColor, size: 36)),
-    );
-    return TapScale(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(
-              children: [
-                heroTag == null ? iconBox : Hero(tag: heroTag!, child: iconBox),
-                const SizedBox(height: 8),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
