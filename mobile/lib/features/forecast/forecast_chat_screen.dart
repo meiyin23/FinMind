@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/currency.dart';
+import '../../core/tap_scale.dart';
 import 'forecast_repository.dart';
 
 class _ChatMessage {
@@ -30,10 +31,10 @@ class ForecastChatScreen extends StatefulWidget {
 class _ForecastChatScreenState extends State<ForecastChatScreen> {
   final _repository = ForecastRepository();
   final _controller = TextEditingController();
+  final _focusNode = FocusNode();
   final _scrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
   bool _isLoading = false;
-  // FinMind always budgets/forecasts in MYR.
   static const _currencyCode = 'MYR';
 
   late final String _firstName;
@@ -48,8 +49,15 @@ class _ForecastChatScreenState extends State<ForecastChatScreen> {
   @override
   void dispose() {
     _controller.dispose();
+    _focusNode.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _prefill(String text) {
+    _controller.text = text;
+    _controller.selection = TextSelection.collapsed(offset: text.length);
+    _focusNode.requestFocus();
   }
 
   static const _maxHistoryTurns = 4;
@@ -60,7 +68,9 @@ class _ForecastChatScreenState extends State<ForecastChatScreen> {
   List<Map<String, String>> _recentHistory() {
     final turns = _messages
         .where((m) => !m.isError)
-        .map((m) => {'role': m.isUser ? 'user' : 'assistant', 'content': m.text})
+        .map(
+          (m) => {'role': m.isUser ? 'user' : 'assistant', 'content': m.text},
+        )
         .toList();
     final maxMessages = _maxHistoryTurns * 2;
     if (turns.length <= maxMessages) return turns;
@@ -131,97 +141,76 @@ class _ForecastChatScreenState extends State<ForecastChatScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final symbol = currencySymbol(_currencyCode);
-    final greeting = _ChatMessage(
-      isUser: false,
-      text:
-          'Hi $_firstName! Ask me things like "Can I afford AirPods for '
-          '$symbol 599 this month?" and I\'ll check the impact on your '
-          'budget before you spend.',
-    );
 
     return Scaffold(
-      appBar: AppBar(
-        centerTitle: true,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Ask FinMind'),
-            Text(
-              'Spending Forecast Agent',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: scheme.primary,
-              ),
-            ),
-          ],
-        ),
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            _DisclaimerBanner(scheme: scheme),
-            Expanded(
-              child: ListView.builder(
-                controller: _scrollController,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                itemCount: 1 + _messages.length + (_isLoading ? 1 : 0),
-                itemBuilder: (context, index) {
-                  if (index == 0) {
-                    return _MessageBubble(message: greeting, scheme: scheme);
-                  }
-                  final messageIndex = index - 1;
-                  if (messageIndex < _messages.length) {
-                    return _MessageBubble(
-                      message: _messages[messageIndex],
-                      scheme: scheme,
-                    );
-                  }
-                  return const _TypingBubble();
-                },
-              ),
-            ),
-            _InputBar(
-              controller: _controller,
-              enabled: !_isLoading,
-              currencyCode: _currencyCode,
-              onSend: () => _send(),
-              scheme: scheme,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DisclaimerBanner extends StatelessWidget {
-  final ColorScheme scheme;
-  const _DisclaimerBanner({required this.scheme});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      color: scheme.surfaceContainerHighest,
-      child: Row(
-        children: [
-          Icon(
-            Icons.info_outline_rounded,
-            size: 16,
-            color: scheme.onSurfaceVariant,
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment.topCenter,
+            radius: 1.3,
+            colors: [scheme.primary.withValues(alpha: 0.14), scheme.surface],
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'AI-generated estimates for informational purposes only — not financial advice.',
-              style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
-            ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Ask FinMind',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    Text(
+                      'Spending Forecast Agent',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                  itemCount: 1 + _messages.length + (_isLoading ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    if (index == 0) {
+                      return _HeroSection(
+                        firstName: _firstName,
+                        scheme: scheme,
+                        focusNode: _focusNode,
+                        onQuickSend: (text) => _send(text),
+                        onPrefill: _prefill,
+                      );
+                    }
+                    final messageIndex = index - 1;
+                    if (messageIndex < _messages.length) {
+                      return _MessageBubble(
+                        message: _messages[messageIndex],
+                        scheme: scheme,
+                      );
+                    }
+                    return const _TypingBubble();
+                  },
+                ),
+              ),
+              _InputBar(
+                controller: _controller,
+                focusNode: _focusNode,
+                enabled: !_isLoading,
+                currencyCode: _currencyCode,
+                onSend: () => _send(),
+                scheme: scheme,
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -602,12 +591,14 @@ class _GaugePainter extends CustomPainter {
 
 class _InputBar extends StatelessWidget {
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final bool enabled;
   final String currencyCode;
   final VoidCallback onSend;
   final ColorScheme scheme;
   const _InputBar({
     required this.controller,
+    this.focusNode,
     required this.enabled,
     required this.currencyCode,
     required this.onSend,
@@ -623,26 +614,286 @@ class _InputBar extends StatelessWidget {
         color: scheme.surface,
         border: Border(top: BorderSide(color: scheme.outlineVariant)),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: TextField(
-              controller: controller,
-              enabled: enabled,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => onSend(),
-              decoration: InputDecoration(
-                hintText: 'Can I afford $symbol 599?',
-              ),
-            ),
+          Text(
+            'AI-generated estimates — not financial advice.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
           ),
-          const SizedBox(width: 10),
-          IconButton.filled(
-            onPressed: enabled ? onSend : null,
-            icon: const Icon(Icons.arrow_forward_rounded),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  enabled: enabled,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => onSend(),
+                  decoration: InputDecoration(
+                    hintText: 'Can I afford $symbol 599?',
+                    filled: true,
+                    fillColor: scheme.surfaceContainerHighest,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide.none,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(color: scheme.primary, width: 1.5),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 14,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              IconButton.filled(
+                onPressed: enabled ? onSend : null,
+                icon: const Icon(Icons.arrow_forward_rounded),
+              ),
+            ],
           ),
         ],
       ),
+    );
+  }
+}
+
+class _HeroSection extends StatelessWidget {
+  final String firstName;
+  final ColorScheme scheme;
+  final FocusNode focusNode;
+  final ValueChanged<String> onQuickSend;
+  final ValueChanged<String> onPrefill;
+  const _HeroSection({
+    required this.firstName,
+    required this.scheme,
+    required this.focusNode,
+    required this.onQuickSend,
+    required this.onPrefill,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 24, 8, 24),
+      child: Column(
+        children: [
+          const _HeroOrb(),
+          const SizedBox(height: 28),
+          Text(
+            'Hi $firstName\nHow Can I Help You?',
+            textAlign: TextAlign.center,
+            style: textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              height: 1.25,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Your smart budget assistant',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 14),
+          ),
+          const SizedBox(height: 32),
+          Row(
+            children: [
+              Expanded(
+                child: _SuggestionChip(
+                  icon: Icons.shopping_bag_outlined,
+                  label: 'Can I Afford This?',
+                  scheme: scheme,
+                  onTap: () => onPrefill('Can I afford '),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _SuggestionChip(
+                  icon: Icons.account_balance_wallet_outlined,
+                  label: 'Safe To Spend',
+                  scheme: scheme,
+                  onTap: () => onQuickSend(
+                    'How much can I safely spend for the rest of '
+                    'this month?',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _SuggestionChip(
+                  icon: Icons.bar_chart_rounded,
+                  label: 'Spending Average',
+                  scheme: scheme,
+                  onTap: () =>
+                      onQuickSend("What's my average spending this month?"),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _SuggestionChip(
+                  icon: Icons.chat_bubble_outline_rounded,
+                  label: 'Chat Freely',
+                  scheme: scheme,
+                  onTap: () => focusNode.requestFocus(),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: _SuggestionChip(
+              icon: Icons.trending_up_rounded,
+              label: 'Review My Budget Pace',
+              scheme: scheme,
+              onTap: () =>
+                  onQuickSend('Am I on track with my budget this month?'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SuggestionChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final ColorScheme scheme;
+  final VoidCallback onTap;
+  const _SuggestionChip({
+    required this.icon,
+    required this.label,
+    required this.scheme,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TapScale(
+      child: Material(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: scheme.outlineVariant),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 16, color: scheme.primary),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroOrb extends StatefulWidget {
+  const _HeroOrb();
+
+  @override
+  State<_HeroOrb> createState() => _HeroOrbState();
+}
+
+class _HeroOrbState extends State<_HeroOrb>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 4),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = Curves.easeInOut.transform(_controller.value);
+        return SizedBox(
+          width: 190,
+          height: 190,
+          child: Stack(
+            alignment: Alignment.center,
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 150 + t * 24,
+                height: 150 + t * 24,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      scheme.primary.withValues(alpha: 0.30 + t * 0.10),
+                      scheme.primary.withValues(alpha: 0),
+                    ],
+                  ),
+                ),
+              ),
+              Container(
+                width: 108,
+                height: 108,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    center: const Alignment(-0.35, -0.35),
+                    colors: [
+                      Color.lerp(scheme.primary, Colors.white, 0.55)!,
+                      scheme.primary,
+                    ],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: scheme.primary.withValues(alpha: 0.45),
+                      blurRadius: 28,
+                      spreadRadius: 1,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
