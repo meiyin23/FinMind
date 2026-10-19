@@ -108,12 +108,6 @@ class FinanceRepository {
     }
   }
 
-  /// [amount] must always be the official MYR figure — the one that counts
-  /// toward budgets/aggregates. If this was actually paid in a foreign
-  /// currency (FR-02l-style, but for manual entries too — e.g. recording
-  /// an expense while travelling), pass the real paid amount/currency as
-  /// [originalAmount]/[originalCurrency] for display purposes only; they
-  /// never affect budget math.
   Future<void> addManualTransaction({
     required String merchantName,
     required double amount,
@@ -261,8 +255,6 @@ class FinanceRepository {
     });
   }
 
-  /// Live MYR<->foreign exchange rate, for converting a manually-entered
-  /// foreign-currency amount to the official MYR figure at save time.
   Future<double> fetchExchangeRate({
     required String fromCode,
     required String toCode,
@@ -275,12 +267,6 @@ class FinanceRepository {
     return (response['rate'] as num).toDouble();
   }
 
-  /// Converts any transaction saved while offline in a foreign currency
-  /// (where [addManualTransaction] couldn't fetch a live rate, so it fell
-  /// back to storing the original foreign-currency figures as a
-  /// placeholder MYR amount) now that a rate can actually be fetched.
-  /// Safe to call opportunistically — a transaction that's still
-  /// unreachable (still offline) is simply left pending for next time.
   Future<void> resolvePendingConversions() async {
     final pending = await _firestore
         .collection('transactions')

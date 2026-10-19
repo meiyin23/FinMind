@@ -1,3 +1,4 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -19,9 +20,6 @@ import 'transaction_tile.dart';
 /// fading in simultaneously.
 const _staggerStep = Duration(milliseconds: 70);
 
-/// Fixed regardless of the user's chosen accent color — these carry a
-/// specific safe/over-budget (or positive/negative) meaning, not a
-/// decorative brand color, so they must never change with theming.
 const _safeColor = Color(0xFF22C55E);
 const _dangerColor = Color(0xFFEF4444);
 
@@ -67,149 +65,150 @@ class DashboardScreen extends StatelessWidget {
                 return StreamBuilder<List<TransactionModel>>(
                   stream: repository.currentMonthTransactions(),
                   builder: (context, txSnap) {
-                        final budget = budgetSnap.data;
-                        final transactions =
-                            txSnap.data ?? const <TransactionModel>[];
-                        final isLoading =
-                            budgetSnap.connectionState ==
-                                ConnectionState.waiting ||
-                            txSnap.connectionState == ConnectionState.waiting;
+                    final budget = budgetSnap.data;
+                    final transactions =
+                        txSnap.data ?? const <TransactionModel>[];
+                    final isLoading =
+                        budgetSnap.connectionState == ConnectionState.waiting ||
+                        txSnap.connectionState == ConnectionState.waiting;
 
-                        final totalExpense = transactions
-                            .where(
-                              (t) =>
-                                  t.transactionType ==
-                                      TransactionType.expense &&
-                                  !t.pendingConversion,
-                            )
-                            .fold<double>(0, (sum, t) => sum + t.netAmount);
-                        final totalIncome = transactions
-                            .where(
-                              (t) =>
-                                  t.transactionType ==
-                                      TransactionType.income &&
-                                  !t.pendingConversion,
-                            )
-                            .fold<double>(0, (sum, t) => sum + t.amount);
-                        final netCashFlow = totalIncome - totalExpense;
+                    final totalExpense = transactions
+                        .where(
+                          (t) =>
+                              t.transactionType == TransactionType.expense &&
+                              !t.pendingConversion,
+                        )
+                        .fold<double>(0, (sum, t) => sum + t.netAmount);
+                    final totalIncome = transactions
+                        .where(
+                          (t) =>
+                              t.transactionType == TransactionType.income &&
+                              !t.pendingConversion,
+                        )
+                        .fold<double>(0, (sum, t) => sum + t.amount);
+                    final netCashFlow = totalIncome - totalExpense;
 
-                        final categoryTotals = <ExpenseCategory, double>{};
-                        for (final t in transactions) {
-                          if (t.transactionType != TransactionType.expense ||
-                              t.pendingConversion) {
-                            continue;
-                          }
-                          final cat = ExpenseCategory.fromId(t.categoryID);
-                          categoryTotals[cat] =
-                              (categoryTotals[cat] ?? 0) + t.netAmount;
-                        }
-                        final topCategories = categoryTotals.entries.toList()
-                          ..sort((a, b) => b.value.compareTo(a.value));
+                    final categoryTotals = <ExpenseCategory, double>{};
+                    for (final t in transactions) {
+                      if (t.transactionType != TransactionType.expense ||
+                          t.pendingConversion) {
+                        continue;
+                      }
+                      final cat = ExpenseCategory.fromId(t.categoryID);
+                      categoryTotals[cat] =
+                          (categoryTotals[cat] ?? 0) + t.netAmount;
+                    }
+                    final topCategories = categoryTotals.entries.toList()
+                      ..sort((a, b) => b.value.compareTo(a.value));
 
-                        var step = 0;
-                        return RefreshIndicator(
-                          onRefresh: () async {},
-                          child: ListView(
-                            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-                            children: [
-                              StreamBuilder<User?>(
-                                stream: FirebaseAuth.instance.userChanges(),
-                                initialData: user,
-                                builder: (context, userSnap) => _Header(
-                                  user: userSnap.data ?? user,
-                                  scheme: scheme,
+                    final today = DateTime.now();
+                    final dailySpend = List<double>.filled(today.day, 0);
+                    for (final t in transactions) {
+                      if (t.transactionType != TransactionType.expense ||
+                          t.pendingConversion) {
+                        continue;
+                      }
+                      dailySpend[t.transactionDate.day - 1] += t.netAmount;
+                    }
+
+                    var step = 0;
+                    return RefreshIndicator(
+                      onRefresh: () async {},
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                        children: [
+                          if (isLoading)
+                            _DashboardSkeleton(scheme: scheme)
+                          else ...[
+                            StreamBuilder<User?>(
+                              stream: FirebaseAuth.instance.userChanges(),
+                              initialData: user,
+                              builder: (context, userSnap) => _DashboardHero(
+                                user: userSnap.data ?? user,
+                                scheme: scheme,
+                                repository: repository,
+                                budget: budget,
+                                spent: totalExpense,
+                                categoryTotals: categoryTotals,
+                                income: totalIncome,
+                                netCashFlow: netCashFlow,
+                              ),
+                            ).revealed(step++),
+                            const SizedBox(height: 24),
+                            _SectionTitle(
+                              'Quick Actions',
+                              scheme: scheme,
+                            ).revealed(step++),
+                            const SizedBox(height: 12),
+                            _ShortcutsRow(
+                              scheme: scheme,
+                              onOpenForecast: onOpenForecast,
+                              onOpenGroups: onOpenGroups,
+                            ).revealed(step++),
+                            const SizedBox(height: 28),
+                            if (topCategories.isNotEmpty) ...[
+                              _SectionTitle(
+                                'Top categories this month',
+                                scheme: scheme,
+                              ),
+                              const SizedBox(height: 12),
+                              _TopCategories(
+                                entries: topCategories.take(3).toList(),
+                                scheme: scheme,
+                                currencyCode: 'MYR',
+                                onTap: (category) => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => TransactionHistoryScreen(
+                                      initialCategoryFilter: category.id,
+                                    ),
+                                  ),
                                 ),
                               ).revealed(step++),
-                              const SizedBox(height: 24),
-                              if (isLoading)
-                                _DashboardSkeleton(scheme: scheme)
-                              else ...[
-                                (budget == null
-                                        ? _SetBudgetCard(
-                                            repository: repository,
-                                            scheme: scheme,
-                                            currencyCode: 'MYR',
-                                          )
-                                        : _BudgetCard(
-                                            budget: budget,
-                                            spent: totalExpense,
-                                            categoryTotals: categoryTotals,
-                                            scheme: scheme,
-                                          ))
-                                    .revealed(step++),
-                                const SizedBox(height: 16),
-                                _StatsRow(
-                                  income: totalIncome,
-                                  netCashFlow: netCashFlow,
-                                  scheme: scheme,
-                                  currencyCode: 'MYR',
-                                ).revealed(step++),
-                                const SizedBox(height: 24),
-                                _SectionTitle(
-                                  'Quick Actions',
-                                  scheme: scheme,
-                                ).revealed(step++),
-                                const SizedBox(height: 12),
-                                _ShortcutsRow(
-                                  scheme: scheme,
-                                  onOpenForecast: onOpenForecast,
-                                  onOpenGroups: onOpenGroups,
-                                ).revealed(step++),
-                                const SizedBox(height: 28),
-                                if (topCategories.isNotEmpty) ...[
-                                  _SectionTitle(
-                                    'Top categories this month',
-                                    scheme: scheme,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  _TopCategories(
-                                    entries: topCategories.take(3).toList(),
-                                    scheme: scheme,
-                                    currencyCode: 'MYR',
-                                    onTap: (category) =>
-                                        Navigator.of(context).push(
-                                          MaterialPageRoute(
-                                            builder: (_) =>
-                                                TransactionHistoryScreen(
-                                                  initialCategoryFilter:
-                                                      category.id,
-                                                ),
-                                          ),
-                                        ),
-                                  ).revealed(step++),
-                                  const SizedBox(height: 28),
-                                ],
-                                _SectionTitle(
-                                  'Recent transactions',
-                                  scheme: scheme,
-                                  showLivePulse: true,
-                                  trailing: transactions.isEmpty
-                                      ? null
-                                      : TextButton(
-                                          onPressed: onSeeAllTransactions,
-                                          child: const Text('See all'),
-                                        ),
-                                ),
-                                const SizedBox(height: 8),
-                                if (transactions.isEmpty)
-                                  _EmptyTransactions(
-                                    scheme: scheme,
-                                  ).revealed(step++)
-                                else
-                                  ..._buildTransactionTiles(
-                                    context,
-                                    transactions.take(5).toList(),
-                                    scheme,
-                                    step++,
-                                  ),
-                              ],
+                              const SizedBox(height: 28),
                             ],
-                          ),
-                        );
-                      },
+                            if (dailySpend.any((d) => d > 0)) ...[
+                              _SectionTitle(
+                                'Spending trend this month',
+                                scheme: scheme,
+                              ),
+                              const SizedBox(height: 12),
+                              _SpendingTrendChart(
+                                dailySpend: dailySpend,
+                                scheme: scheme,
+                              ).revealed(step++),
+                              const SizedBox(height: 28),
+                            ],
+                            _SectionTitle(
+                              'Recent transactions',
+                              scheme: scheme,
+                              showLivePulse: true,
+                              trailing: transactions.isEmpty
+                                  ? null
+                                  : TextButton(
+                                      onPressed: onSeeAllTransactions,
+                                      child: const Text('See all'),
+                                    ),
+                            ),
+                            const SizedBox(height: 8),
+                            if (transactions.isEmpty)
+                              _EmptyTransactions(
+                                scheme: scheme,
+                              ).revealed(step++)
+                            else
+                              ..._buildTransactionTiles(
+                                context,
+                                transactions.take(5).toList(),
+                                scheme,
+                                step++,
+                              ),
+                          ],
+                        ],
+                      ),
                     );
                   },
-                ),
+                );
+              },
+            ),
           ),
         ],
       ),
@@ -237,10 +236,25 @@ class DashboardScreen extends StatelessWidget {
   }
 }
 
-class _Header extends StatelessWidget {
+class _DashboardHero extends StatelessWidget {
   final User? user;
   final ColorScheme scheme;
-  const _Header({required this.user, required this.scheme});
+  final FinanceRepository repository;
+  final BudgetModel? budget;
+  final double spent;
+  final Map<ExpenseCategory, double> categoryTotals;
+  final double income;
+  final double netCashFlow;
+  const _DashboardHero({
+    required this.user,
+    required this.scheme,
+    required this.repository,
+    required this.budget,
+    required this.spent,
+    required this.categoryTotals,
+    required this.income,
+    required this.netCashFlow,
+  });
 
   String get _greeting {
     final hour = DateTime.now().hour;
@@ -264,62 +278,6 @@ class _Header extends StatelessWidget {
         .toUpperCase();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _greeting,
-                style: textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              Text(
-                _firstName.isEmpty ? 'there' : _firstName,
-                style: textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-        ),
-        InkWell(
-          borderRadius: BorderRadius.circular(22),
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
-          child: CircleAvatar(
-            radius: 22,
-            backgroundColor: scheme.surfaceContainerHighest,
-            child: Text(
-              _initials,
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SetBudgetCard extends StatelessWidget {
-  final FinanceRepository repository;
-  final ColorScheme scheme;
-  final String currencyCode;
-  const _SetBudgetCard({
-    required this.repository,
-    required this.scheme,
-    required this.currencyCode,
-  });
-
   Future<void> _promptSetBudget(BuildContext context) async {
     final controller = TextEditingController();
     final result = await showDialog<double>(
@@ -330,8 +288,8 @@ class _SetBudgetCard extends StatelessWidget {
           controller: controller,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           autofocus: true,
-          decoration: InputDecoration(
-            labelText: 'Budget limit (${currencySymbol(currencyCode)})',
+          decoration: const InputDecoration(
+            labelText: 'Budget limit (RM)',
             hintText: 'e.g. 900',
           ),
         ),
@@ -351,39 +309,106 @@ class _SetBudgetCard extends StatelessWidget {
       ),
     );
     if (result != null && result > 0) {
-      await repository.setMonthlyBudgetLimit(result, currency: currencyCode);
+      await repository.setMonthlyBudgetLimit(result);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final symbol = currencySymbol('MYR');
+    final bg1 = Color.lerp(scheme.primary, Colors.black, 0.45)!;
+    final bg2 = Color.lerp(scheme.primary, Colors.black, 0.78)!;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [bg1, bg2],
+        ),
+        borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.savings_rounded, color: scheme.primary, size: 28),
-          const SizedBox(height: 12),
-          Text(
-            "You haven't set a budget for this month yet",
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _greeting,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: Colors.white70,
+                      ),
+                    ),
+                    Text(
+                      _firstName.isEmpty ? 'there' : _firstName,
+                      style: textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              InkWell(
+                borderRadius: BorderRadius.circular(22),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                ),
+                child: CircleAvatar(
+                  radius: 22,
+                  backgroundColor: Colors.white.withValues(alpha: 0.16),
+                  child: Text(
+                    _initials,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Set a monthly limit so FinMind can track your spending against it.',
-            style: TextStyle(color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: () => _promptSetBudget(context),
-            child: const Text('Set monthly budget'),
+          const SizedBox(height: 22),
+          if (budget == null)
+            _HeroSetBudgetPrompt(onTap: () => _promptSetBudget(context))
+          else
+            _HeroBudgetSection(
+              budget: budget!,
+              spent: spent,
+              categoryTotals: categoryTotals,
+              scheme: scheme,
+              symbol: symbol,
+            ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: _HeroStatTile(
+                  icon: Icons.arrow_upward_rounded,
+                  label: 'Income',
+                  value: income,
+                  valueColor: _safeColor,
+                  currencyCode: 'MYR',
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _HeroStatTile(
+                  icon: Icons.swap_vert_rounded,
+                  label: 'Net cash flow',
+                  value: netCashFlow,
+                  valueColor: netCashFlow >= 0 ? _safeColor : _dangerColor,
+                  currencyCode: 'MYR',
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -391,16 +416,54 @@ class _SetBudgetCard extends StatelessWidget {
   }
 }
 
-class _BudgetCard extends StatelessWidget {
+class _HeroSetBudgetPrompt extends StatelessWidget {
+  final VoidCallback onTap;
+  const _HeroSetBudgetPrompt({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.savings_rounded, color: Colors.white, size: 22),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text(
+              "You haven't set a budget for this month yet",
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onTap,
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
+            child: const Text('Set'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroBudgetSection extends StatelessWidget {
   final BudgetModel budget;
   final double spent;
   final Map<ExpenseCategory, double> categoryTotals;
   final ColorScheme scheme;
-  const _BudgetCard({
+  final String symbol;
+  const _HeroBudgetSection({
     required this.budget,
     required this.spent,
     required this.categoryTotals,
     required this.scheme,
+    required this.symbol,
   });
 
   @override
@@ -410,8 +473,9 @@ class _BudgetCard extends StatelessWidget {
     final progress = budget.budgetLimit <= 0
         ? 0.0
         : (spent / budget.budgetLimit).clamp(0.0, 1.0);
-    final textTheme = Theme.of(context).textTheme;
-    final symbol = currencySymbol('MYR');
+    final percent = budget.budgetLimit <= 0
+        ? 0
+        : ((spent / budget.budgetLimit) * 100).round();
     final sortedCategories = categoryTotals.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final totalCategorySpent = categoryTotals.values.fold<double>(
@@ -425,81 +489,162 @@ class _BudgetCard extends StatelessWidget {
         final alertsEnabled = snapshot.data ?? true;
         final showWarningStyle = isOverBudget && alertsEnabled;
 
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(20),
-            border: showWarningStyle
-                ? Border.all(color: scheme.error, width: 1.2)
-                : null,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AnimatedRM(
-                value: spent,
-                prefix: '$symbol ',
-                style: textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Text(
+                  'SPENT THIS MONTH',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'of $symbol ${budget.budgetLimit.toStringAsFixed(2)} budget',
-                style: TextStyle(color: scheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 12),
-              _CategoryBreakdownBar(
-                progress: progress,
-                sortedCategories: sortedCategories,
-                totalSpent: totalCategorySpent,
-                backgroundColor: scheme.surface,
-                isOverBudget: showWarningStyle,
-                scheme: scheme,
-              ),
-              if (sortedCategories.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                _CategoryLegend(
-                  sortedCategories: sortedCategories,
-                  scheme: scheme,
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (showWarningStyle ? scheme.error : Colors.white)
+                        .withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$percent% of budget',
+                    style: TextStyle(
+                      color: showWarningStyle ? scheme.error : Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ],
-              const SizedBox(height: 10),
-              if (isOverBudget)
-                Row(
-                  children: [
-                    if (showWarningStyle) ...[
-                      Icon(
-                        Icons.warning_rounded,
-                        color: scheme.error,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                    Text(
-                      '$symbol ${remaining.abs().toStringAsFixed(2)} over budget this month',
-                      style: TextStyle(
-                        color: showWarningStyle
-                            ? scheme.error
-                            : scheme.onSurfaceVariant,
-                        fontWeight: showWarningStyle
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                      ),
-                    ),
-                  ],
-                )
-              else
-                Text(
-                  '$symbol ${remaining.toStringAsFixed(2)} left this month',
-                  style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                AnimatedRM(
+                  value: spent,
+                  prefix: '$symbol ',
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
                 ),
+                Text(
+                  ' / $symbol ${budget.budgetLimit.toStringAsFixed(2)}',
+                  style: const TextStyle(color: Colors.white60, fontSize: 15),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _CategoryBreakdownBar(
+              progress: progress,
+              sortedCategories: sortedCategories,
+              totalSpent: totalCategorySpent,
+              backgroundColor: Color.alphaBlend(
+                Colors.white.withValues(alpha: 0.16),
+                Colors.black,
+              ),
+              isOverBudget: showWarningStyle,
+              scheme: scheme,
+            ),
+            if (sortedCategories.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _CategoryLegend(
+                sortedCategories: sortedCategories,
+                scheme: scheme,
+                textColor: Colors.white70,
+              ),
             ],
-          ),
+            const SizedBox(height: 10),
+            if (isOverBudget)
+              Row(
+                children: [
+                  if (showWarningStyle) ...[
+                    Icon(Icons.warning_rounded, color: scheme.error, size: 18),
+                    const SizedBox(width: 6),
+                  ],
+                  Text(
+                    '$symbol ${remaining.abs().toStringAsFixed(2)} over budget this month',
+                    style: TextStyle(
+                      color: showWarningStyle ? scheme.error : Colors.white70,
+                      fontWeight: showWarningStyle
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                    ),
+                  ),
+                ],
+              )
+            else
+              Text(
+                '$symbol ${remaining.toStringAsFixed(2)} left this month',
+                style: const TextStyle(color: Colors.white70),
+              ),
+          ],
         );
       },
+    );
+  }
+}
+
+class _HeroStatTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final double value;
+  final Color valueColor;
+  final String currencyCode;
+  const _HeroStatTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.valueColor,
+    required this.currencyCode,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final sign = value >= 0 ? '+' : '-';
+    final symbol = currencySymbol(currencyCode);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: Colors.white70, size: 16),
+          const SizedBox(height: 8),
+          AnimatedRM(
+            value: value.abs(),
+            prefix: '$sign $symbol ',
+            style: TextStyle(
+              color: valueColor,
+              fontWeight: FontWeight.w800,
+              fontSize: 15,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label.toUpperCase(),
+            style: const TextStyle(
+              color: Colors.white60,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.3,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -507,7 +652,12 @@ class _BudgetCard extends StatelessWidget {
 class _CategoryLegend extends StatelessWidget {
   final List<MapEntry<ExpenseCategory, double>> sortedCategories;
   final ColorScheme scheme;
-  const _CategoryLegend({required this.sortedCategories, required this.scheme});
+  final Color? textColor;
+  const _CategoryLegend({
+    required this.sortedCategories,
+    required this.scheme,
+    this.textColor,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -530,109 +680,14 @@ class _CategoryLegend extends StatelessWidget {
               const SizedBox(width: 5),
               Text(
                 entry.key.label,
-                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: textColor ?? scheme.onSurfaceVariant,
+                ),
               ),
             ],
           ),
       ],
-    );
-  }
-}
-
-class _StatsRow extends StatelessWidget {
-  final double income;
-  final double netCashFlow;
-  final ColorScheme scheme;
-  final String currencyCode;
-  const _StatsRow({
-    required this.income,
-    required this.netCashFlow,
-    required this.scheme,
-    required this.currencyCode,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _StatTile(
-            label: 'Income',
-            value: income,
-            scheme: scheme,
-            valueColor: _safeColor,
-            currencyCode: currencyCode,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _StatTile(
-            label: 'Net cash flow',
-            value: netCashFlow,
-            scheme: scheme,
-            valueColor: netCashFlow >= 0 ? _safeColor : _dangerColor,
-            currencyCode: currencyCode,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _StatTile extends StatelessWidget {
-  final String label;
-  final double value;
-  final ColorScheme scheme;
-  final Color valueColor;
-  final String currencyCode;
-  const _StatTile({
-    required this.label,
-    required this.value,
-    required this.scheme,
-    required this.valueColor,
-    required this.currencyCode,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final sign = value >= 0 ? '+' : '-';
-    final symbol = currencySymbol(currencyCode);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            valueColor.withValues(alpha: 0.22),
-            scheme.surfaceContainerHighest,
-          ],
-        ),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label.toUpperCase(),
-            style: TextStyle(
-              color: scheme.onSurfaceVariant,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          AnimatedRM(
-            value: value.abs(),
-            prefix: '$sign $symbol ',
-            style: TextStyle(
-              color: valueColor,
-              fontWeight: FontWeight.w800,
-              fontSize: 16,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -734,9 +789,7 @@ class _ShortcutButton extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Column(
               children: [
-                heroTag == null
-                    ? iconBox
-                    : Hero(tag: heroTag!, child: iconBox),
+                heroTag == null ? iconBox : Hero(tag: heroTag!, child: iconBox),
                 const SizedBox(height: 8),
                 Text(
                   label,
@@ -841,6 +894,360 @@ class _TopCategories extends StatelessWidget {
       }).toList(),
     );
   }
+}
+
+class _SpendingTrendChart extends StatelessWidget {
+  final List<double> dailySpend;
+  final ColorScheme scheme;
+  const _SpendingTrendChart({required this.dailySpend, required this.scheme});
+
+  static const _panelColor = Color(0xFF060A14);
+  static const _gridColor = Color(0x1FFFFFFF);
+  static const _labelColor = Color(0xFFB7C0D8);
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final spots = [
+      for (var i = 0; i < dailySpend.length; i++)
+        FlSpot((i + 1).toDouble(), dailySpend[i]),
+    ];
+    final maxSpend = dailySpend.fold<double>(0, (m, v) => v > m ? v : m);
+    final maxY = maxSpend <= 0 ? 10.0 : maxSpend * 1.2;
+    final totalSpend = dailySpend.fold<double>(0, (a, b) => a + b);
+    final lastDay = dailySpend.length;
+    final labelInterval = lastDay <= 7 ? 1.0 : (lastDay / 5).ceilToDouble();
+    final glow = Color.lerp(scheme.primary, Colors.white, 0.35)!;
+
+    final now = DateTime.now();
+    var weekdayTotal = 0.0,
+        weekdayCount = 0,
+        weekendTotal = 0.0,
+        weekendCount = 0;
+    final weekendDays = <int>[];
+    for (var day = 1; day <= lastDay; day++) {
+      final isWeekend =
+          DateTime(now.year, now.month, day).weekday >= DateTime.saturday;
+      if (isWeekend) {
+        weekendTotal += dailySpend[day - 1];
+        weekendCount++;
+        weekendDays.add(day);
+      } else {
+        weekdayTotal += dailySpend[day - 1];
+        weekdayCount++;
+      }
+    }
+    final weekdayAvg = weekdayCount == 0 ? 0.0 : weekdayTotal / weekdayCount;
+    final weekendAvg = weekendCount == 0 ? 0.0 : weekendTotal / weekendCount;
+
+    return Container(
+      height: 234,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+      decoration: BoxDecoration(
+        color: _panelColor,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: scheme.primary.withValues(alpha: 0.25),
+            blurRadius: 24,
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              _PulseDot(color: glow),
+              const SizedBox(width: 6),
+              const Text(
+                'LIVE',
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                  letterSpacing: 1.5,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                'TOTAL RM ${totalSpend.toStringAsFixed(2)}',
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: glow,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            'WEEKDAY AVG RM ${weekdayAvg.toStringAsFixed(2)}   '
+            'WEEKEND AVG RM ${weekendAvg.toStringAsFixed(2)}',
+            style: const TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 9,
+              color: _labelColor,
+              letterSpacing: 0.3,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border.all(color: _gridColor),
+                    ),
+                    child: LineChart(
+                      LineChartData(
+                        minX: 1,
+                        maxX: lastDay.toDouble(),
+                        minY: 0,
+                        maxY: maxY,
+                        gridData: FlGridData(
+                          horizontalInterval: maxY / 4,
+                          drawVerticalLine: false,
+                          getDrawingHorizontalLine: (_) => const FlLine(
+                            color: _gridColor,
+                            strokeWidth: 0.6,
+                            dashArray: [4, 4],
+                          ),
+                        ),
+                        titlesData: FlTitlesData(
+                          topTitles: const AxisTitles(),
+                          rightTitles: const AxisTitles(),
+                          leftTitles: const AxisTitles(),
+                          bottomTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              interval: labelInterval,
+                              reservedSize: 24,
+                              getTitlesWidget: (value, meta) {
+                                final day = value.round();
+                                if (day < 1 ||
+                                    day > lastDay ||
+                                    day % labelInterval != 0) {
+                                  return const SizedBox.shrink();
+                                }
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    '$day',
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      color: _labelColor,
+                                      fontFamily: 'monospace',
+                                      letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                        borderData: FlBorderData(show: false),
+                        rangeAnnotations: RangeAnnotations(
+                          verticalRangeAnnotations: [
+                            for (final day in weekendDays)
+                              VerticalRangeAnnotation(
+                                x1: day - 0.5,
+                                x2: day + 0.5,
+                                color: glow.withValues(alpha: 0.07),
+                              ),
+                          ],
+                        ),
+                        lineTouchData: LineTouchData(
+                          touchTooltipData: LineTouchTooltipData(
+                            getTooltipColor: (_) => Colors.black87,
+                            fitInsideHorizontally: true,
+                            fitInsideVertically: true,
+                            getTooltipItems: (touchedSpots) =>
+                                touchedSpots.map((s) {
+                                  final date = DateTime(
+                                    DateTime.now().year,
+                                    DateTime.now().month,
+                                    s.x.round(),
+                                  );
+                                  return LineTooltipItem(
+                                    '${_months[date.month - 1]} ${date.day} · '
+                                    'RM ${s.y.toStringAsFixed(2)}',
+                                    const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      fontFamily: 'monospace',
+                                    ),
+                                  );
+                                }).toList(),
+                          ),
+                        ),
+                        lineBarsData: [
+                          LineChartBarData(
+                            spots: spots,
+                            isCurved: true,
+                            curveSmoothness: 0.2,
+                            color: glow,
+                            barWidth: 1.3,
+                            shadow: Shadow(
+                              color: glow.withValues(alpha: 0.75),
+                              blurRadius: 10,
+                            ),
+                            dotData: FlDotData(
+                              show: true,
+                              getDotPainter: (spot, percent, bar, index) =>
+                                  spot.x == lastDay
+                                  ? FlDotCirclePainter(
+                                      radius: 2.2,
+                                      color: Colors.white,
+                                      strokeWidth: 0,
+                                    )
+                                  : FlDotSquarePainter(
+                                      size: 2,
+                                      color: glow,
+                                      strokeWidth: 0,
+                                    ),
+                            ),
+                            belowBarData: BarAreaData(
+                              show: true,
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  scheme.primary.withValues(alpha: 0.28),
+                                  scheme.primary.withValues(alpha: 0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(painter: _CornerBracketsPainter(glow)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PulseDot extends StatefulWidget {
+  final Color color;
+  const _PulseDot({required this.color});
+
+  @override
+  State<_PulseDot> createState() => _PulseDotState();
+}
+
+class _PulseDotState extends State<_PulseDot>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = Curves.easeInOut.transform(_controller.value);
+        return Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: widget.color.withValues(alpha: 0.5 + t * 0.5),
+            boxShadow: [
+              BoxShadow(
+                color: widget.color.withValues(alpha: t * 0.5),
+                blurRadius: 6 * t,
+                spreadRadius: 1 * t,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _CornerBracketsPainter extends CustomPainter {
+  final Color color;
+  _CornerBracketsPainter(this.color);
+
+  static const _armLength = 12.0;
+  static const _inset = 6.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color.withValues(alpha: 0.6)
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+
+    void bracket(Offset corner, Offset armX, Offset armY) {
+      canvas.drawLine(corner, corner + armX, paint);
+      canvas.drawLine(corner, corner + armY, paint);
+    }
+
+    bracket(
+      const Offset(_inset, _inset),
+      const Offset(_armLength, 0),
+      const Offset(0, _armLength),
+    );
+    bracket(
+      Offset(size.width - _inset, _inset),
+      const Offset(-_armLength, 0),
+      const Offset(0, _armLength),
+    );
+    bracket(
+      Offset(_inset, size.height - _inset),
+      const Offset(_armLength, 0),
+      const Offset(0, -_armLength),
+    );
+    bracket(
+      Offset(size.width - _inset, size.height - _inset),
+      const Offset(-_armLength, 0),
+      const Offset(0, -_armLength),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CornerBracketsPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _EmptyTransactions extends StatelessWidget {

@@ -25,11 +25,6 @@ class TransactionModel {
 
   double get netAmount => amount - reimbursableAmount;
 
-  /// True when this was recorded in a foreign currency and converted to
-  /// MYR at entry time (FR-02l-style conversion, but for manual entries
-  /// too) — [amount]/[currency] is always the official MYR figure that
-  /// counts toward budgets/aggregates; [originalAmount]/[originalCurrency]
-  /// is what the user actually paid, kept only for display.
   bool get hasOriginalCurrency => originalCurrency != null;
 
   TransactionModel({

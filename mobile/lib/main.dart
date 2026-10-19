@@ -48,9 +48,7 @@ class MainApp extends StatelessWidget {
                 return StreamBuilder<String>(
                   stream: AuthRepository().textScaleKeyStream(),
                   builder: (context, textScaleSnapshot) {
-                    final textScale = textScaleFromKey(
-                      textScaleSnapshot.data,
-                    );
+                    final textScale = textScaleFromKey(textScaleSnapshot.data);
                     return _buildApp(
                       themeSnapshot.data ?? ThemeMode.system,
                       accent,

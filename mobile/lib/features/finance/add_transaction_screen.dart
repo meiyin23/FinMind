@@ -44,10 +44,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   bool _isFromScan = false;
   DateTime _selectedDate = DateTime.now();
   String? _errorMessage;
-  // The currency this specific transaction is being entered in — MYR by
-  // default, since FinMind always records in MYR, but changeable per
-  // transaction for the "paid in a foreign currency while travelling"
-  // case (converted to MYR at save time; see _resolveAmountForSave).
   String _currencyCode = 'MYR';
   double? _scanOriginalAmount;
   String? _scanOriginalCurrency;
@@ -62,7 +58,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       _noteController.text = existing.note ?? '';
       _selectedDate = existing.transactionDate;
       if (existing.hasOriginalCurrency) {
-        // Edit what was actually entered, not the converted MYR figure.
         _currencyCode = existing.originalCurrency!;
         _amountController.text = existing.originalAmount!.toStringAsFixed(2);
       } else {
@@ -330,22 +325,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     if (selected != null) setState(() => _currencyCode = selected);
   }
 
-  /// Resolves what actually gets saved to Firestore: [amount]/[reimbursable]
-  /// are whatever the user typed, in whatever currency is currently active
-  /// for this entry. Returns the official MYR figures plus the original
-  /// paid amount/currency for display (null/null when it was already MYR),
-  /// and whether conversion is still pending. If a live rate can't be
-  /// fetched (e.g. no connection while travelling), the entry is still
-  /// saved — with the foreign-currency figures held as a placeholder MYR
-  /// amount and pendingConversion set, so it converts automatically once
-  /// a connection is available (see FinanceRepository.resolvePendingConversions).
   Future<(double, double, double?, String?, bool)> _resolveAmountForSave(
     double amount,
     double reimbursable,
   ) async {
     if (_isFromScan) {
-      // The scan pipeline already converted to MYR server-side; whatever
-      // original currency it detected was captured separately.
       return (
         amount,
         reimbursable,
@@ -417,7 +401,10 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         originalAmount,
         originalCurrency,
         pendingConversion,
-      ) = await _resolveAmountForSave(amount, _isIncome ? 0 : reimbursable);
+      ) = await _resolveAmountForSave(
+        amount,
+        _isIncome ? 0 : reimbursable,
+      );
 
       if (_isEditing) {
         await FinanceRepository().updateTransaction(

@@ -4,10 +4,6 @@ import '../../core/accent_colors.dart';
 import '../../core/text_scale.dart';
 import '../auth/auth_repository.dart';
 
-/// Theme mode + accent color, split out from the main Settings screen.
-/// Both change live app-wide the moment they're tapped — main.dart streams
-/// both values straight into MaterialApp's theme, so there's no separate
-/// "preview" state to manage here.
 class AppearanceScreen extends StatelessWidget {
   const AppearanceScreen({super.key});
 
@@ -113,10 +109,6 @@ class AppearanceScreen extends StatelessWidget {
                         child: Stack(
                           children: [
                             AnimatedPositioned(
-                              // Deliberately faster than the app-wide
-                              // theme cross-fade — a small sliding
-                              // indicator should feel snappy, not match
-                              // the pace of a full-screen color change.
                               duration: const Duration(milliseconds: 200),
                               curve: Curves.easeOut,
                               left:
@@ -271,9 +263,6 @@ class _AccentSwatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The selection ring is a separate overlay that slides between
-    // swatches (see the Stack/AnimatedPositioned above) — this widget is
-    // just the colored dot itself, plus its checkmark when selected.
     return InkWell(
       onTap: onTap,
       customBorder: const CircleBorder(),

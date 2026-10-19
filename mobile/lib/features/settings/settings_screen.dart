@@ -32,10 +32,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    // A live subscription, not a one-time fetch, so the field stays
-    // correct if the budget changes from elsewhere while this screen is
-    // open. Skipped while the field is focused so it doesn't clobber
-    // in-progress typing.
     _budgetSub = _financeRepository.currentMonthBudget().listen((budget) {
       if (!mounted || budget == null) return;
       setState(() {
