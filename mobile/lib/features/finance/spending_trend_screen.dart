@@ -1,8 +1,11 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/semantic_colors.dart';
+import 'category.dart';
 import 'finance_repository.dart';
 import 'models.dart';
+import 'transaction_tile.dart';
 
 class SpendingTrendScreen extends StatelessWidget {
   const SpendingTrendScreen({super.key});
@@ -20,22 +23,302 @@ class SpendingTrendScreen extends StatelessWidget {
           final transactions = snap.data ?? const <TransactionModel>[];
           final today = DateTime.now();
           final dailySpend = List<double>.filled(today.day, 0);
+          final categoryTotals = <ExpenseCategory, double>{};
           for (final t in transactions) {
             if (t.transactionType != TransactionType.expense ||
                 t.pendingConversion) {
               continue;
             }
             dailySpend[t.transactionDate.day - 1] += t.netAmount;
+            final category = ExpenseCategory.fromId(t.categoryID);
+            categoryTotals[category] =
+                (categoryTotals[category] ?? 0) + t.netAmount;
           }
-          return Padding(
+          var topDay = 0;
+          var topDaySpend = 0.0;
+          for (var i = 0; i < dailySpend.length; i++) {
+            if (dailySpend[i] > topDaySpend) {
+              topDaySpend = dailySpend[i];
+              topDay = i + 1;
+            }
+          }
+          final sortedCategories = categoryTotals.entries.toList()
+            ..sort((a, b) => b.value.compareTo(a.value));
+          final totalCategorySpend = categoryTotals.values.fold<double>(
+            0,
+            (sum, v) => sum + v,
+          );
+
+          return ListView(
             padding: const EdgeInsets.all(20),
-            child: SpendingTrendChart(
-              dailySpend: dailySpend,
-              scheme: scheme,
-              height: 420,
-            ),
+            children: [
+              SpendingTrendChart(
+                dailySpend: dailySpend,
+                scheme: scheme,
+                height: 420,
+                onDayTap: (day) =>
+                    _showDayTransactions(context, scheme, transactions, day),
+              ),
+              if (topDaySpend > 0) ...[
+                const SizedBox(height: 20),
+                _InsightTile(
+                  icon: Icons.local_fire_department_rounded,
+                  label: 'Top spending day',
+                  value:
+                      '${SpendingTrendChart._months[today.month - 1]} '
+                      '$topDay · RM ${topDaySpend.toStringAsFixed(2)}',
+                  scheme: scheme,
+                ),
+              ],
+              if (sortedCategories.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                _CategoryInsights(
+                  sortedCategories: sortedCategories,
+                  totalSpend: totalCategorySpend,
+                  scheme: scheme,
+                ),
+              ],
+            ],
           );
         },
+      ),
+    );
+  }
+
+  void _showDayTransactions(
+    BuildContext context,
+    ColorScheme scheme,
+    List<TransactionModel> transactions,
+    int day,
+  ) {
+    final now = DateTime.now();
+    final dayTransactions =
+        transactions
+            .where(
+              (t) =>
+                  t.transactionType == TransactionType.expense &&
+                  !t.pendingConversion &&
+                  t.transactionDate.year == now.year &&
+                  t.transactionDate.month == now.month &&
+                  t.transactionDate.day == day,
+            )
+            .toList()
+          ..sort((a, b) => b.transactionDate.compareTo(a.transactionDate));
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: scheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => _DayTransactionsSheet(
+        day: day,
+        transactions: dayTransactions,
+        scheme: scheme,
+      ),
+    );
+  }
+}
+
+class _InsightTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final ColorScheme scheme;
+  const _InsightTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.scheme,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: scheme.onSurfaceVariant, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label.toUpperCase(),
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CategoryInsights extends StatelessWidget {
+  final List<MapEntry<ExpenseCategory, double>> sortedCategories;
+  final double totalSpend;
+  final ColorScheme scheme;
+  const _CategoryInsights({
+    required this.sortedCategories,
+    required this.totalSpend,
+    required this.scheme,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'TOP CATEGORIES THIS MONTH',
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.4,
+            ),
+          ),
+          const SizedBox(height: 12),
+          for (final entry in sortedCategories.take(5))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  Icon(entry.key.icon, color: entry.key.color, size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      entry.key.label,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  Text(
+                    'RM ${entry.value.toStringAsFixed(2)}',
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    '${totalSpend <= 0 ? 0 : (entry.value / totalSpend * 100).round()}%',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DayTransactionsSheet extends StatelessWidget {
+  final int day;
+  final List<TransactionModel> transactions;
+  final ColorScheme scheme;
+  const _DayTransactionsSheet({
+    required this.day,
+    required this.transactions,
+    required this.scheme,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final total = transactions.fold<double>(0, (sum, t) => sum + t.netAmount);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: scheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Text(
+                  '${SpendingTrendChart._months[now.month - 1]} $day',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const Spacer(),
+                if (transactions.isNotEmpty)
+                  Text(
+                    'RM ${total.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      color: expenseColor,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (transactions.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: Text(
+                  'No transactions on this day',
+                  style: TextStyle(color: scheme.onSurfaceVariant),
+                ),
+              )
+            else
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.5,
+                ),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: transactions.length,
+                  separatorBuilder: (_, _) =>
+                      Divider(color: scheme.outlineVariant, height: 1),
+                  itemBuilder: (context, i) => TransactionTile(
+                    transaction: transactions[i],
+                    scheme: scheme,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -45,11 +328,13 @@ class SpendingTrendChart extends StatelessWidget {
   final List<double> dailySpend;
   final ColorScheme scheme;
   final double height;
+  final ValueChanged<int>? onDayTap;
   const SpendingTrendChart({
     super.key,
     required this.dailySpend,
     required this.scheme,
     this.height = 234,
+    this.onDayTap,
   });
 
   static const _panelColor = Color(0xFF060A14);
@@ -250,6 +535,16 @@ class SpendingTrendChart extends StatelessWidget {
                                   );
                                 }).toList(),
                           ),
+                          touchCallback: onDayTap == null
+                              ? null
+                              : (event, response) {
+                                  if (event is! FlTapUpEvent) return;
+                                  final spots = response?.lineBarSpots;
+                                  if (spots == null || spots.isEmpty) return;
+                                  final day = spots.first.x.round();
+                                  if (day < 1 || day > lastDay) return;
+                                  onDayTap!(day);
+                                },
                         ),
                         lineBarsData: [
                           LineChartBarData(
