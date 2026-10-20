@@ -1,8 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/app_theme.dart';
 import '../../core/avatar_colors.dart';
 import '../../core/currency.dart';
+import '../../core/semantic_colors.dart';
 import 'group_detail_screen.dart';
 import 'group_pool_repository.dart';
 import 'models.dart';
@@ -80,7 +82,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: scheme.primary,
+                  color: AppTheme.accentOnSurface(scheme),
                 ),
               ),
             ],
@@ -91,7 +93,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
             onPressed: _openCreateJoinSheet,
             icon: Icon(
               Icons.add_circle_rounded,
-              color: scheme.primary,
+              color: AppTheme.accentOnSurface(scheme),
               size: 28,
             ),
           ),
@@ -381,7 +383,7 @@ class _BalanceLabel extends StatelessWidget {
       style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w600,
-        color: owed ? scheme.primary : scheme.error,
+        color: owed ? incomeColor : expenseColor,
       ),
     );
   }

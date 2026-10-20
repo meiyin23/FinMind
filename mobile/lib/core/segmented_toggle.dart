@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app_theme.dart';
+
 class SegmentedToggle extends StatelessWidget {
   final String leftLabel;
   final String rightLabel;
@@ -23,6 +25,7 @@ class SegmentedToggle extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final pillColor = selectedColor ?? scheme.inverseSurface;
     final pillTextColor = selectedTextColor ?? scheme.onInverseSurface;
+    final pillNeedsBorder = AppTheme.colorsClash(pillColor, scheme.surface);
     return Container(
       height: 52,
       padding: const EdgeInsets.all(4),
@@ -46,6 +49,9 @@ class SegmentedToggle extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: pillColor,
                     borderRadius: BorderRadius.circular(12),
+                    border: pillNeedsBorder
+                        ? Border.all(color: scheme.onSurface, width: 1.2)
+                        : null,
                   ),
                 ),
               ),

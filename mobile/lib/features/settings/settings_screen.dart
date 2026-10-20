@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/accent_colors.dart';
 import '../../core/api_client.dart';
+import '../../core/app_theme.dart';
 import '../../core/text_scale.dart';
 import '../auth/auth_repository.dart';
 import '../finance/finance_repository.dart';
@@ -285,7 +286,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
                             borderSide: BorderSide(
-                              color: scheme.primary,
+                              color: AppTheme.accentOnSurface(scheme),
                               width: 1.5,
                             ),
                           ),
@@ -503,8 +504,11 @@ class _IconBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.primary.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(10),
+        border: AppTheme.needsContrastBorder(scheme)
+            ? Border.all(color: scheme.onSurface, width: 1.2)
+            : null,
       ),
-      child: Icon(icon, size: 18, color: scheme.primary),
+      child: Icon(icon, size: 18, color: AppTheme.accentOnSurface(scheme)),
     );
   }
 }

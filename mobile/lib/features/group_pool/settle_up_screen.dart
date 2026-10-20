@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 
+import '../../core/app_theme.dart';
 import '../../core/avatar_colors.dart';
 import '../../core/currency.dart';
 import 'group_pool_repository.dart';
@@ -196,7 +197,7 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                                   children: [
                                     Icon(
                                       Icons.check_circle_rounded,
-                                      color: scheme.primary,
+                                      color: AppTheme.accentOnSurface(scheme),
                                     ),
                                     const SizedBox(width: 10),
                                     const Text('Everyone is settled up!'),
@@ -401,7 +402,7 @@ class _PaidTile extends StatelessWidget {
             child: Icon(
               Icons.check_circle_rounded,
               size: 18,
-              color: scheme.primary,
+              color: AppTheme.accentOnSurface(scheme),
             ),
           ),
           const SizedBox(width: 4),
@@ -409,7 +410,10 @@ class _PaidTile extends StatelessWidget {
             opacity: 0.6,
             child: Text(
               'Paid',
-              style: TextStyle(fontSize: 12, color: scheme.primary),
+              style: TextStyle(
+                fontSize: 12,
+                color: AppTheme.accentOnSurface(scheme),
+              ),
             ),
           ),
           const SizedBox(width: 4),

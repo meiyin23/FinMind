@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/app_theme.dart';
 import '../../core/currency.dart';
+import '../../core/semantic_colors.dart';
 import 'category.dart';
 import 'models.dart';
 
@@ -19,7 +21,7 @@ class TransactionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final isExpense = transaction.transactionType == TransactionType.expense;
     final category = ExpenseCategory.fromId(transaction.categoryID);
-    final amountColor = isExpense ? scheme.error : scheme.primary;
+    final amountColor = isExpense ? expenseColor : incomeColor;
     final sign = isExpense ? '-' : '+';
     final symbol = currencySymbol(transaction.currency);
 
@@ -34,11 +36,11 @@ class TransactionTile extends StatelessWidget {
               radius: 20,
               backgroundColor: isExpense
                   ? category.color.withValues(alpha: 0.18)
-                  : scheme.primary.withValues(alpha: 0.18),
+                  : incomeColor.withValues(alpha: 0.18),
               child: Icon(
                 isExpense ? category.icon : Icons.arrow_upward_rounded,
                 size: 18,
-                color: isExpense ? category.color : scheme.primary,
+                color: isExpense ? category.color : incomeColor,
               ),
             ),
             const SizedBox(width: 12),
@@ -61,7 +63,7 @@ class TransactionTile extends StatelessWidget {
                     Text(
                       '$symbol ${transaction.reimbursableAmount.toStringAsFixed(2)} owed back',
                       style: TextStyle(
-                        color: scheme.primary,
+                        color: AppTheme.accentOnSurface(scheme),
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),

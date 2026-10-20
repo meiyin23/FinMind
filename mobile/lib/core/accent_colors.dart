@@ -14,6 +14,9 @@ const accentColors = [
   AccentColor('teal', 'Teal', Color(0xFF0D9488)),
   AccentColor('orange', 'Orange', Color(0xFFEA580C)),
   AccentColor('violet', 'Violet', Color(0xFF7C3AED)),
+  AccentColor('black', 'Black', Color(0xFF000000)),
+  AccentColor('grey', 'Grey', Color(0xFF71717A)),
+  AccentColor('white', 'White', Color(0xFFFFFFFF)),
 ];
 
 Color accentColorFromKey(String? key) {

@@ -9,6 +9,7 @@ class AppTheme {
   static ThemeData dark([Color accent = defaultAccent]) => _buildDark(accent);
 
   static ThemeData _buildLight(Color accent) {
+    if (isAchromatic(accent)) return _buildLightNeutral(accent);
     final scheme = ColorScheme.fromSeed(
       seedColor: accent,
       brightness: Brightness.light,
@@ -16,8 +17,53 @@ class AppTheme {
     return _finish(scheme);
   }
 
+  static ThemeData _buildLightNeutral(Color accent) {
+    final onAccent =
+        ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
+        ? Colors.white
+        : Colors.black;
+    final scheme = ColorScheme(
+      brightness: Brightness.light,
+      primary: accent,
+      onPrimary: onAccent,
+      secondary: accent,
+      onSecondary: onAccent,
+      error: const Color(0xFFB3261E),
+      onError: Colors.white,
+      errorContainer: const Color(0xFFF9DEDC),
+      onErrorContainer: const Color(0xFF410E0B),
+      surface: const Color(0xFFFAFAFA),
+      onSurface: Colors.black,
+      surfaceContainerHighest: const Color(0xFFF0F0F0),
+      onSurfaceVariant: const Color(0xFF6B6B6B),
+      outline: const Color(0xFFD6D6D6),
+      outlineVariant: const Color(0xFFE4E4E4),
+      inverseSurface: const Color(0xFF2B2B2B),
+      onInverseSurface: Colors.white,
+    );
+    return _finish(scheme);
+  }
+
+  static bool isAchromatic(Color color) {
+    final channels = [color.r, color.g, color.b];
+    final maxc = channels.reduce((a, b) => a > b ? a : b);
+    final minc = channels.reduce((a, b) => a < b ? a : b);
+    return (maxc - minc) < 0.05;
+  }
+
+  static bool colorsClash(Color a, Color b) =>
+      (a.computeLuminance() - b.computeLuminance()).abs() < 0.12;
+
+  static bool needsContrastBorder(ColorScheme scheme) =>
+      colorsClash(scheme.primary, scheme.surface);
+
+  static Color accentOnSurface(ColorScheme scheme) =>
+      needsContrastBorder(scheme) ? scheme.onSurface : scheme.primary;
+
   static ThemeData _buildDark(Color accent) {
-    final brightAccent = Color.lerp(accent, Colors.white, 0.35)!;
+    final brightAccent = isAchromatic(accent)
+        ? accent
+        : Color.lerp(accent, Colors.white, 0.35)!;
     final onAccent =
         ThemeData.estimateBrightnessForColor(brightAccent) == Brightness.dark
         ? Colors.white
@@ -50,6 +96,7 @@ class AppTheme {
   static const _sfProDisplay = '.SF Pro Display';
 
   static ThemeData _finish(ColorScheme scheme, {Color? linkColor}) {
+    final safeAccent = accentOnSurface(scheme);
     final base = ThemeData(colorScheme: scheme, useMaterial3: true);
     final sfProTextTheme = base.textTheme.apply(
       fontFamily: _sfProText,
@@ -104,7 +151,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: scheme.primary, width: 1.5),
+          borderSide: BorderSide(color: safeAccent, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
@@ -118,6 +165,9 @@ class AppTheme {
           minimumSize: const Size.fromHeight(56),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
+            side: needsContrastBorder(scheme)
+                ? BorderSide(color: scheme.onSurface, width: 1.2)
+                : BorderSide.none,
           ),
           textStyle: textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w700,
@@ -127,6 +177,7 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          foregroundColor: safeAccent,
           animationDuration: themeTransitionDuration,
         ),
       ),
@@ -137,7 +188,7 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: linkColor ?? scheme.primary,
+          foregroundColor: linkColor ?? safeAccent,
           animationDuration: themeTransitionDuration,
         ),
       ),

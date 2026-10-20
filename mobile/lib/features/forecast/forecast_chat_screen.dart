@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/app_theme.dart';
 import '../../core/currency.dart';
 import '../../core/tap_scale.dart';
 import 'forecast_repository.dart';
@@ -168,7 +169,7 @@ class _ForecastChatScreenState extends State<ForecastChatScreen> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: scheme.primary,
+                        color: AppTheme.accentOnSurface(scheme),
                       ),
                     ),
                   ],
@@ -801,7 +802,7 @@ class _SuggestionChip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 16, color: scheme.primary),
+                Icon(icon, size: 16, color: AppTheme.accentOnSurface(scheme)),
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(

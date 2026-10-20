@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/accent_colors.dart';
+import '../../core/app_theme.dart';
 import '../../core/text_scale.dart';
 import '../auth/auth_repository.dart';
 
@@ -76,7 +77,7 @@ class AppearanceScreen extends StatelessWidget {
                     Text(
                       accentLabelFromKey(selectedKey),
                       style: TextStyle(
-                        color: scheme.primary,
+                        color: AppTheme.accentOnSurface(scheme),
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -171,7 +172,7 @@ class AppearanceScreen extends StatelessWidget {
                     Text(
                       textScaleLabelFromKey(selectedKey),
                       style: TextStyle(
-                        color: scheme.primary,
+                        color: AppTheme.accentOnSurface(scheme),
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -223,6 +224,7 @@ class _TextSizeOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final selectedColor = AppTheme.accentOnSurface(scheme);
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: onTap,
@@ -232,7 +234,7 @@ class _TextSizeOption extends StatelessWidget {
           color: scheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? scheme.primary : Colors.transparent,
+            color: selected ? selectedColor : Colors.transparent,
             width: 1.5,
           ),
         ),
@@ -242,7 +244,7 @@ class _TextSizeOption extends StatelessWidget {
             style: TextStyle(
               fontSize: 14 + (option.scale * 10),
               fontWeight: FontWeight.w700,
-              color: selected ? scheme.primary : scheme.onSurfaceVariant,
+              color: selected ? selectedColor : scheme.onSurfaceVariant,
             ),
           ),
         ),
@@ -263,15 +265,25 @@ class _AccentSwatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final checkColor =
+        ThemeData.estimateBrightnessForColor(accent.seed) == Brightness.dark
+        ? Colors.white
+        : Colors.black;
     return InkWell(
       onTap: onTap,
       customBorder: const CircleBorder(),
       child: Container(
         width: 36,
         height: 36,
-        decoration: BoxDecoration(color: accent.seed, shape: BoxShape.circle),
+        decoration: BoxDecoration(
+          color: accent.seed,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
         child: selected
-            ? const Icon(Icons.check_rounded, color: Colors.white, size: 18)
+            ? Icon(Icons.check_rounded, color: checkColor, size: 18)
             : null,
       ),
     );

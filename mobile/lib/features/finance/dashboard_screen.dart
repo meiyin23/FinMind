@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../core/animated_counter.dart';
+import '../../core/app_theme.dart';
 import '../../core/currency.dart';
+import '../../core/semantic_colors.dart';
 import '../auth/auth_repository.dart';
 import '../settings/settings_screen.dart';
 import 'add_transaction_screen.dart';
@@ -18,9 +20,6 @@ import 'transaction_tile.dart';
 /// section, so the cascade reads top-to-bottom rather than all sections
 /// fading in simultaneously.
 const _staggerStep = Duration(milliseconds: 70);
-
-const _safeColor = Color(0xFF22C55E);
-const _dangerColor = Color(0xFFEF4444);
 
 extension _Reveal on Widget {
   Widget revealed(int index) {
@@ -263,8 +262,14 @@ class _Header extends StatelessWidget {
               decoration: BoxDecoration(
                 color: scheme.primary.withValues(alpha: 0.15),
                 shape: BoxShape.circle,
+                border: AppTheme.needsContrastBorder(scheme)
+                    ? Border.all(color: scheme.onSurface, width: 1.2)
+                    : null,
               ),
-              child: Icon(Icons.show_chart_rounded, color: scheme.primary),
+              child: Icon(
+                Icons.show_chart_rounded,
+                color: AppTheme.accentOnSurface(scheme),
+              ),
             ),
           ),
         ),
@@ -347,8 +352,15 @@ class _DashboardHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final symbol = currencySymbol('MYR');
-    final bg1 = Color.lerp(scheme.primary, Colors.black, 0.45)!;
-    final bg2 = Color.lerp(scheme.primary, Colors.black, 0.78)!;
+    final isLightAccent = scheme.primary.computeLuminance() > 0.5;
+    final bg1 = isLightAccent
+        ? Color.lerp(scheme.primary, Colors.white, 0.3)!
+        : Color.lerp(scheme.primary, Colors.black, 0.45)!;
+    final bg2 = isLightAccent
+        ? scheme.primary
+        : Color.lerp(scheme.primary, Colors.black, 0.78)!;
+    final cardFg = isLightAccent ? Colors.black : Colors.white;
+    final cardNeedsBorder = AppTheme.needsContrastBorder(scheme);
 
     return Container(
       width: double.infinity,
@@ -360,12 +372,18 @@ class _DashboardHero extends StatelessWidget {
           colors: [bg1, bg2],
         ),
         borderRadius: BorderRadius.circular(24),
+        border: cardNeedsBorder
+            ? Border.all(color: scheme.onSurface, width: 1.2)
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (budget == null)
-            _HeroSetBudgetPrompt(onTap: () => _promptSetBudget(context))
+            _HeroSetBudgetPrompt(
+              foregroundColor: cardFg,
+              onTap: () => _promptSetBudget(context),
+            )
           else
             _HeroBudgetSection(
               budget: budget!,
@@ -373,6 +391,7 @@ class _DashboardHero extends StatelessWidget {
               categoryTotals: categoryTotals,
               scheme: scheme,
               symbol: symbol,
+              foregroundColor: cardFg,
             ),
           const SizedBox(height: 18),
           Row(
@@ -382,8 +401,9 @@ class _DashboardHero extends StatelessWidget {
                   icon: Icons.arrow_upward_rounded,
                   label: 'Income',
                   value: income,
-                  valueColor: _safeColor,
+                  valueColor: incomeColor,
                   currencyCode: 'MYR',
+                  foregroundColor: cardFg,
                 ),
               ),
               const SizedBox(width: 12),
@@ -392,8 +412,9 @@ class _DashboardHero extends StatelessWidget {
                   icon: Icons.swap_vert_rounded,
                   label: 'Net cash flow',
                   value: netCashFlow,
-                  valueColor: netCashFlow >= 0 ? _safeColor : _dangerColor,
+                  valueColor: netCashFlow >= 0 ? incomeColor : expenseColor,
                   currencyCode: 'MYR',
+                  foregroundColor: cardFg,
                 ),
               ),
             ],
@@ -405,33 +426,37 @@ class _DashboardHero extends StatelessWidget {
 }
 
 class _HeroSetBudgetPrompt extends StatelessWidget {
+  final Color foregroundColor;
   final VoidCallback onTap;
-  const _HeroSetBudgetPrompt({required this.onTap});
+  const _HeroSetBudgetPrompt({
+    required this.foregroundColor,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
+        color: foregroundColor.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
-          const Icon(Icons.savings_rounded, color: Colors.white, size: 22),
+          Icon(Icons.savings_rounded, color: foregroundColor, size: 22),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Text(
               "You haven't set a budget for this month yet",
               style: TextStyle(
-                color: Colors.white,
+                color: foregroundColor,
                 fontWeight: FontWeight.w600,
               ),
             ),
           ),
           TextButton(
             onPressed: onTap,
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
+            style: TextButton.styleFrom(foregroundColor: foregroundColor),
             child: const Text('Set'),
           ),
         ],
@@ -446,12 +471,14 @@ class _HeroBudgetSection extends StatelessWidget {
   final Map<ExpenseCategory, double> categoryTotals;
   final ColorScheme scheme;
   final String symbol;
+  final Color foregroundColor;
   const _HeroBudgetSection({
     required this.budget,
     required this.spent,
     required this.categoryTotals,
     required this.scheme,
     required this.symbol,
+    required this.foregroundColor,
   });
 
   @override
@@ -477,15 +504,18 @@ class _HeroBudgetSection extends StatelessWidget {
         final alertsEnabled = snapshot.data ?? true;
         final showWarningStyle = isOverBudget && alertsEnabled;
 
+        final isLightCard = foregroundColor == Colors.black;
+        final mutedForeground = foregroundColor.withValues(alpha: 0.7);
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                const Text(
+                Text(
                   'SPENT THIS MONTH',
                   style: TextStyle(
-                    color: Colors.white70,
+                    color: mutedForeground,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.5,
@@ -498,14 +528,14 @@ class _HeroBudgetSection extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: (showWarningStyle ? scheme.error : Colors.white)
+                    color: (showWarningStyle ? scheme.error : foregroundColor)
                         .withValues(alpha: 0.18),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     '$percent% of budget',
                     style: TextStyle(
-                      color: showWarningStyle ? scheme.error : Colors.white,
+                      color: showWarningStyle ? scheme.error : foregroundColor,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                     ),
@@ -523,12 +553,15 @@ class _HeroBudgetSection extends StatelessWidget {
                   prefix: '$symbol ',
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: Colors.white,
+                    color: foregroundColor,
                   ),
                 ),
                 Text(
                   ' / $symbol ${budget.budgetLimit.toStringAsFixed(2)}',
-                  style: const TextStyle(color: Colors.white60, fontSize: 15),
+                  style: TextStyle(
+                    color: foregroundColor.withValues(alpha: 0.6),
+                    fontSize: 15,
+                  ),
                 ),
               ],
             ),
@@ -537,10 +570,15 @@ class _HeroBudgetSection extends StatelessWidget {
               progress: progress,
               sortedCategories: sortedCategories,
               totalSpent: totalCategorySpent,
-              backgroundColor: Color.alphaBlend(
-                Colors.white.withValues(alpha: 0.16),
-                Colors.black,
-              ),
+              backgroundColor: isLightCard
+                  ? Color.alphaBlend(
+                      Colors.black.withValues(alpha: 0.12),
+                      Colors.white,
+                    )
+                  : Color.alphaBlend(
+                      Colors.white.withValues(alpha: 0.16),
+                      Colors.black,
+                    ),
               isOverBudget: showWarningStyle,
               scheme: scheme,
             ),
@@ -549,7 +587,7 @@ class _HeroBudgetSection extends StatelessWidget {
               _CategoryLegend(
                 sortedCategories: sortedCategories,
                 scheme: scheme,
-                textColor: Colors.white70,
+                textColor: mutedForeground,
               ),
             ],
             const SizedBox(height: 10),
@@ -563,7 +601,7 @@ class _HeroBudgetSection extends StatelessWidget {
                   Text(
                     '$symbol ${remaining.abs().toStringAsFixed(2)} over budget this month',
                     style: TextStyle(
-                      color: showWarningStyle ? scheme.error : Colors.white70,
+                      color: showWarningStyle ? scheme.error : mutedForeground,
                       fontWeight: showWarningStyle
                           ? FontWeight.w600
                           : FontWeight.w400,
@@ -574,7 +612,7 @@ class _HeroBudgetSection extends StatelessWidget {
             else
               Text(
                 '$symbol ${remaining.toStringAsFixed(2)} left this month',
-                style: const TextStyle(color: Colors.white70),
+                style: TextStyle(color: mutedForeground),
               ),
           ],
         );
@@ -589,12 +627,14 @@ class _HeroStatTile extends StatelessWidget {
   final double value;
   final Color valueColor;
   final String currencyCode;
+  final Color foregroundColor;
   const _HeroStatTile({
     required this.icon,
     required this.label,
     required this.value,
     required this.valueColor,
     required this.currencyCode,
+    required this.foregroundColor,
   });
 
   @override
@@ -604,13 +644,13 @@ class _HeroStatTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.1),
+        color: foregroundColor.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: Colors.white70, size: 16),
+          Icon(icon, color: foregroundColor.withValues(alpha: 0.7), size: 16),
           const SizedBox(height: 8),
           AnimatedRM(
             value: value.abs(),
@@ -624,8 +664,8 @@ class _HeroStatTile extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             label.toUpperCase(),
-            style: const TextStyle(
-              color: Colors.white60,
+            style: TextStyle(
+              color: foregroundColor.withValues(alpha: 0.6),
               fontSize: 10,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.3,
@@ -890,7 +930,7 @@ class _CategoryBreakdownBarState extends State<_CategoryBreakdownBar>
 
   @override
   Widget build(BuildContext context) {
-    final glowColor = widget.isOverBudget ? _dangerColor : _safeColor;
+    final glowColor = widget.isOverBudget ? expenseColor : incomeColor;
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: widget.progress),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/app_theme.dart';
 import '../../core/currency.dart';
+import '../../core/semantic_colors.dart';
 import '../../core/tap_scale.dart';
 import 'add_transaction_screen.dart';
 import 'category.dart';
@@ -421,8 +423,8 @@ class _SearchSummaryBar extends StatelessWidget {
           if (spent > 0)
             Text(
               '- $symbol ${spent.toStringAsFixed(2)}',
-              style: TextStyle(
-                color: scheme.onSurface,
+              style: const TextStyle(
+                color: expenseColor,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -430,8 +432,8 @@ class _SearchSummaryBar extends StatelessWidget {
           if (income > 0)
             Text(
               '+ $symbol ${income.toStringAsFixed(2)}',
-              style: TextStyle(
-                color: scheme.primary,
+              style: const TextStyle(
+                color: incomeColor,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -514,8 +516,8 @@ class _HistoryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final isExpense = transaction.transactionType == TransactionType.expense;
     final category = ExpenseCategory.fromId(transaction.categoryID);
-    final swatchColor = isExpense ? category.color : scheme.primary;
-    final amountColor = isExpense ? scheme.onSurface : scheme.primary;
+    final swatchColor = isExpense ? category.color : incomeColor;
+    final amountColor = isExpense ? expenseColor : incomeColor;
     final sign = isExpense ? '-' : '+';
     final symbol = currencySymbol(transaction.currency);
 
@@ -558,7 +560,7 @@ class _HistoryTile extends StatelessWidget {
                     Text(
                       '$symbol ${transaction.reimbursableAmount.toStringAsFixed(2)} owed back',
                       style: TextStyle(
-                        color: scheme.primary,
+                        color: AppTheme.accentOnSurface(scheme),
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
