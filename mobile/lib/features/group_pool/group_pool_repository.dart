@@ -218,10 +218,14 @@ class GroupPoolRepository {
         .map((snap) => snap.docs.map(ExpenseSplitModel.fromDoc).toList());
   }
 
-  Stream<List<ExpenseSplitModel>> expenseSplitsFor(String expenseId) {
+  Stream<List<ExpenseSplitModel>> expenseSplitsFor(
+    String expenseId,
+    String groupId,
+  ) {
     return _firestore
         .collection('expenseSplits')
         .where('expenseId', isEqualTo: expenseId)
+        .where('groupId', isEqualTo: groupId)
         .snapshots()
         .map((snap) => snap.docs.map(ExpenseSplitModel.fromDoc).toList());
   }
@@ -336,10 +340,14 @@ class GroupPoolRepository {
     await batch.commit();
   }
 
-  Stream<List<GroupExpenseItemModel>> expenseItems(String expenseId) {
+  Stream<List<GroupExpenseItemModel>> expenseItems(
+    String expenseId,
+    String groupId,
+  ) {
     return _firestore
         .collection('expenseItems')
         .where('expenseId', isEqualTo: expenseId)
+        .where('groupId', isEqualTo: groupId)
         .snapshots()
         .map((snap) => snap.docs.map(GroupExpenseItemModel.fromDoc).toList());
   }

@@ -117,8 +117,14 @@ class ExpenseDetailScreen extends StatelessWidget {
             const SizedBox(height: 10),
             if (expense.splitMethod == SplitMethod.itemized)
               StreamBuilder<List<GroupExpenseItemModel>>(
-                stream: repository.expenseItems(expense.id),
+                stream: repository.expenseItems(expense.id, expense.groupId),
                 builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Text(
+                      'Could not load items',
+                      style: TextStyle(color: scheme.error),
+                    );
+                  }
                   if (!snapshot.hasData) {
                     return const Center(child: CircularProgressIndicator());
                   }
@@ -140,8 +146,17 @@ class ExpenseDetailScreen extends StatelessWidget {
               )
             else
               StreamBuilder<List<ExpenseSplitModel>>(
-                stream: repository.expenseSplitsFor(expense.id),
+                stream: repository.expenseSplitsFor(
+                  expense.id,
+                  expense.groupId,
+                ),
                 builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Text(
+                      'Could not load splits',
+                      style: TextStyle(color: scheme.error),
+                    );
+                  }
                   if (!snapshot.hasData) {
                     return const Center(child: CircularProgressIndicator());
                   }
