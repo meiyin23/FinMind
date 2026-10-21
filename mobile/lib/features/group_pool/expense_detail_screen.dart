@@ -2,16 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../../core/avatar_colors.dart';
 import '../../core/currency.dart';
+import 'add_group_expense_screen.dart';
 import 'group_pool_repository.dart';
 import 'models.dart';
 
-/// Group Pool Agent — Expense detail: who paid, and who owes what
+/// Group Pool Agent — Expense detail: who paid, and the split breakdown
 /// (FR-06d/k). Reached by tapping an expense in the Expenses tab.
 class ExpenseDetailScreen extends StatelessWidget {
+  final GroupModel group;
   final GroupExpenseModel expense;
   final List<GroupMemberModel> members;
   const ExpenseDetailScreen({
     super.key,
+    required this.group,
     required this.expense,
     required this.members,
   });
@@ -34,6 +37,30 @@ class ExpenseDetailScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _editExpense(
+    BuildContext context,
+    GroupPoolRepository repository,
+  ) async {
+    final items = expense.splitMethod == SplitMethod.itemized
+        ? await repository.expenseItems(expense.id, expense.groupId).first
+        : const <GroupExpenseItemModel>[];
+    final splits = await repository
+        .expenseSplitsFor(expense.id, expense.groupId)
+        .first;
+    if (!context.mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AddGroupExpenseScreen(
+          group: group,
+          members: members,
+          existingExpense: expense,
+          existingItems: items,
+          existingSplits: splits,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -42,7 +69,16 @@ class ExpenseDetailScreen extends StatelessWidget {
     final payer = _memberFor(expense.paidByUid);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Expense')),
+      appBar: AppBar(
+        title: const Text('Expense'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.edit_rounded),
+            tooltip: 'Edit expense',
+            onPressed: () => _editExpense(context, repository),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
@@ -107,15 +143,10 @@ class ExpenseDetailScreen extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 24),
-            Text(
-              expense.splitMethod == SplitMethod.itemized
-                  ? 'Items'
-                  : 'Who owes what',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: 10),
-            if (expense.splitMethod == SplitMethod.itemized)
+            if (expense.splitMethod == SplitMethod.itemized) ...[
+              const SizedBox(height: 24),
+              Text('Items', style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 10),
               StreamBuilder<List<GroupExpenseItemModel>>(
                 stream: repository.expenseItems(expense.id, expense.groupId),
                 builder: (context, snapshot) {
@@ -132,9 +163,9 @@ class ExpenseDetailScreen extends StatelessWidget {
                   return Column(
                     children: [
                       for (final item in items)
-                        _Row(
-                          member: _memberFor(item.assignedToUid),
-                          uid: item.assignedToUid,
+                        _ItemRow(
+                          members: item.assignedToUids.map(_memberFor).toList(),
+                          uids: item.assignedToUids,
                           label: item.name,
                           amount: item.amount,
                           symbol: symbol,
@@ -143,22 +174,40 @@ class ExpenseDetailScreen extends StatelessWidget {
                     ],
                   );
                 },
-              )
-            else
-              StreamBuilder<List<ExpenseSplitModel>>(
+              ),
+            ],
+            const SizedBox(height: 24),
+            Text(
+              'Split breakdown',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: StreamBuilder<List<ExpenseSplitModel>>(
                 stream: repository.expenseSplitsFor(
                   expense.id,
                   expense.groupId,
                 ),
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
-                    return Text(
-                      'Could not load splits',
-                      style: TextStyle(color: scheme.error),
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        'Could not load splits',
+                        style: TextStyle(color: scheme.error),
+                      ),
                     );
                   }
                   if (!snapshot.hasData) {
-                    return const Center(child: CircularProgressIndicator());
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
                   }
                   final splits = List<ExpenseSplitModel>.from(snapshot.data!)
                     ..sort((a, b) => b.amount.compareTo(a.amount));
@@ -179,6 +228,7 @@ class ExpenseDetailScreen extends StatelessWidget {
                   );
                 },
               ),
+            ),
           ],
         ),
       ),
@@ -218,6 +268,85 @@ class _Row extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Expanded(child: Text(label)),
+          Text(
+            '$symbol ${amount.toStringAsFixed(2)}',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurface,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ItemRow extends StatelessWidget {
+  final List<GroupMemberModel?> members;
+  final List<String> uids;
+  final String label;
+  final double amount;
+  final String symbol;
+  final ColorScheme scheme;
+  const _ItemRow({
+    required this.members,
+    required this.uids,
+    required this.label,
+    required this.amount,
+    required this.symbol,
+    required this.scheme,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          SizedBox(
+            height: 28,
+            width: 14 + 16.0 * uids.length.clamp(1, 4),
+            child: Stack(
+              children: [
+                for (final (j, uid) in uids.take(4).toList().indexed)
+                  Positioned(
+                    left: j * 16.0,
+                    child: CircleAvatar(
+                      radius: 14,
+                      backgroundColor: scheme.surface,
+                      child: CircleAvatar(
+                        radius: 12,
+                        backgroundColor: avatarColorFor(uid),
+                        child: Text(
+                          members[j]?.initials ?? '?',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label),
+                if (uids.length > 1)
+                  Text(
+                    'split ${uids.length} ways',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
           Text(
             '$symbol ${amount.toStringAsFixed(2)}',
             style: TextStyle(

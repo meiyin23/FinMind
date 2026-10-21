@@ -16,10 +16,16 @@ import 'models.dart';
 class AddGroupExpenseScreen extends StatefulWidget {
   final GroupModel group;
   final List<GroupMemberModel> members;
+  final GroupExpenseModel? existingExpense;
+  final List<GroupExpenseItemModel>? existingItems;
+  final List<ExpenseSplitModel>? existingSplits;
   const AddGroupExpenseScreen({
     super.key,
     required this.group,
     required this.members,
+    this.existingExpense,
+    this.existingItems,
+    this.existingSplits,
   });
 
   @override
@@ -28,20 +34,46 @@ class AddGroupExpenseScreen extends StatefulWidget {
 
 class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
   final _repository = GroupPoolRepository();
-  final _descriptionController = TextEditingController();
-  final _amountController = TextEditingController();
+  bool get _isEditing => widget.existingExpense != null;
+
+  late final _descriptionController = TextEditingController(
+    text: widget.existingExpense?.description ?? '',
+  );
+  late final _amountController = TextEditingController(
+    text: widget.existingExpense != null
+        ? widget.existingExpense!.amount.toStringAsFixed(2)
+        : '',
+  );
   late final Map<String, TextEditingController> _customControllers = {
-    for (final m in widget.members) m.uid: TextEditingController(text: '0.00'),
+    for (final m in widget.members)
+      m.uid: TextEditingController(
+        text: _existingSplitFor(m.uid).toStringAsFixed(2),
+      ),
   };
-  late String _paidByUid = widget.members.first.uid;
-  SplitMethod _splitMethod = SplitMethod.equal;
+  late String _paidByUid =
+      widget.existingExpense?.paidByUid ?? widget.members.first.uid;
+  late SplitMethod _splitMethod =
+      widget.existingExpense?.splitMethod ?? SplitMethod.equal;
   bool _isScanMode = false;
   bool _isScanning = false;
   bool _isSaving = false;
   String? _errorMessage;
 
-  List<ReceiptItemDraft> _scannedItems = [];
-  List<String> _itemAssignedToUids = [];
+  late List<ReceiptItemDraft> _scannedItems =
+      widget.existingItems
+          ?.map((i) => ReceiptItemDraft(name: i.name, amount: i.amount))
+          .toList() ??
+      [];
+  late List<List<String>> _itemAssignedToUids =
+      widget.existingItems?.map((i) => i.assignedToUids).toList() ?? [];
+
+  double _existingSplitFor(String uid) {
+    if (widget.existingSplits == null) return 0;
+    for (final split in widget.existingSplits!) {
+      if (split.memberUid == uid) return split.amount;
+    }
+    return 0;
+  }
 
   @override
   void dispose() {
@@ -108,9 +140,9 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
         _descriptionController.text = result.merchantName;
         _amountController.text = result.total.toStringAsFixed(2);
         _scannedItems = result.items;
-        _itemAssignedToUids = List.filled(
+        _itemAssignedToUids = List.generate(
           result.items.length,
-          FirebaseAuth.instance.currentUser!.uid,
+          (_) => [FirebaseAuth.instance.currentUser!.uid],
         );
         _splitMethod = SplitMethod.itemized;
         _isScanMode = false;
@@ -140,12 +172,23 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
     }
   }
 
-  void _reassignItem(int index) {
-    final currentUid = _itemAssignedToUids[index];
-    final currentIndex = widget.members.indexWhere((m) => m.uid == currentUid);
-    final nextMember =
-        widget.members[(currentIndex + 1) % widget.members.length];
-    setState(() => _itemAssignedToUids[index] = nextMember.uid);
+  Future<void> _reassignItem(int index) async {
+    final scheme = Theme.of(context).colorScheme;
+    final picked = await showModalBottomSheet<List<String>>(
+      context: context,
+      backgroundColor: scheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => _MemberPickerSheet(
+        members: widget.members,
+        selectedUids: _itemAssignedToUids[index],
+        scheme: scheme,
+      ),
+    );
+    if (picked != null && picked.isNotEmpty) {
+      setState(() => _itemAssignedToUids[index] = picked);
+    }
   }
 
   Future<void> _save() async {
@@ -188,20 +231,38 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
 
     setState(() => _isSaving = true);
     try {
-      await _repository.addExpense(
-        groupId: widget.group.id,
-        description: _descriptionController.text.trim(),
-        amount: amount,
-        currency: widget.group.currency,
-        paidByUid: _paidByUid,
-        splitMethod: _splitMethod,
-        splitsByUid: splits,
-        entryMethod: _splitMethod == SplitMethod.itemized ? 'ocr' : 'manual',
-        items: _splitMethod == SplitMethod.itemized ? _scannedItems : null,
-        itemAssignedToUids: _splitMethod == SplitMethod.itemized
-            ? _itemAssignedToUids
-            : null,
-      );
+      if (_isEditing) {
+        await _repository.updateExpense(
+          expenseId: widget.existingExpense!.id,
+          groupId: widget.group.id,
+          description: _descriptionController.text.trim(),
+          amount: amount,
+          currency: widget.group.currency,
+          paidByUid: _paidByUid,
+          splitMethod: _splitMethod,
+          splitsByUid: splits,
+          entryMethod: _splitMethod == SplitMethod.itemized ? 'ocr' : 'manual',
+          items: _splitMethod == SplitMethod.itemized ? _scannedItems : null,
+          itemAssignedToUids: _splitMethod == SplitMethod.itemized
+              ? _itemAssignedToUids
+              : null,
+        );
+      } else {
+        await _repository.addExpense(
+          groupId: widget.group.id,
+          description: _descriptionController.text.trim(),
+          amount: amount,
+          currency: widget.group.currency,
+          paidByUid: _paidByUid,
+          splitMethod: _splitMethod,
+          splitsByUid: splits,
+          entryMethod: _splitMethod == SplitMethod.itemized ? 'ocr' : 'manual',
+          items: _splitMethod == SplitMethod.itemized ? _scannedItems : null,
+          itemAssignedToUids: _splitMethod == SplitMethod.itemized
+              ? _itemAssignedToUids
+              : null,
+        );
+      }
       if (mounted) Navigator.pop(context);
     } catch (e) {
       setState(() => _errorMessage = 'Could not save: $e');
@@ -222,7 +283,7 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
         : const <String, double>{};
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Expense')),
+      appBar: AppBar(title: Text(_isEditing ? 'Edit Expense' : 'Add Expense')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
@@ -322,11 +383,19 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
                       child: ChoiceChip(
                         label: const Text('Itemized'),
                         selected: _splitMethod == SplitMethod.itemized,
-                        onSelected: _hasScannedItems
-                            ? (_) => setState(
-                                () => _splitMethod = SplitMethod.itemized,
-                              )
-                            : null,
+                        onSelected: (_) {
+                          if (!_hasScannedItems) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Itemized split is only available when you scan a receipt.',
+                                ),
+                              ),
+                            );
+                            return;
+                          }
+                          setState(() => _splitMethod = SplitMethod.itemized);
+                        },
                       ),
                     ),
                   ],
@@ -420,7 +489,7 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
                             color: scheme.onPrimary,
                           ),
                         )
-                      : const Text('Save Expense'),
+                      : Text(_isEditing ? 'Save Changes' : 'Save Expense'),
                 ),
               ],
             ],
@@ -490,7 +559,7 @@ class _ScanReceiptPanel extends StatelessWidget {
 
 class _ItemizedList extends StatelessWidget {
   final List<ReceiptItemDraft> items;
-  final List<String> assignedToUids;
+  final List<List<String>> assignedToUids;
   final List<GroupMemberModel> members;
   final String symbol;
   final ColorScheme scheme;
@@ -529,7 +598,10 @@ class _ItemizedList extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w500),
                       ),
                       Text(
-                        '$symbol ${item.amount.toStringAsFixed(2)}',
+                        assignedToUids[i].length > 1
+                            ? '$symbol ${item.amount.toStringAsFixed(2)} '
+                                  '· split ${assignedToUids[i].length} ways'
+                            : '$symbol ${item.amount.toStringAsFixed(2)}',
                         style: TextStyle(
                           fontSize: 12,
                           color: scheme.onSurfaceVariant,
@@ -542,16 +614,33 @@ class _ItemizedList extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                   onTap: () => onTapItem(i),
                   child: Tooltip(
-                    message: "Tap to reassign",
-                    child: CircleAvatar(
-                      radius: 16,
-                      backgroundColor: avatarColorFor(assignedToUids[i]),
-                      child: Text(
-                        _memberFor(assignedToUids[i])?.initials ?? '?',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                        ),
+                    message: 'Tap to reassign',
+                    child: SizedBox(
+                      height: 32,
+                      width: 16 + 18.0 * assignedToUids[i].length.clamp(1, 4),
+                      child: Stack(
+                        children: [
+                          for (final (j, uid)
+                              in assignedToUids[i].take(4).toList().indexed)
+                            Positioned(
+                              left: j * 18.0,
+                              child: CircleAvatar(
+                                radius: 16,
+                                backgroundColor: scheme.surface,
+                                child: CircleAvatar(
+                                  radius: 14,
+                                  backgroundColor: avatarColorFor(uid),
+                                  child: Text(
+                                    _memberFor(uid)?.initials ?? '?',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
@@ -562,11 +651,105 @@ class _ItemizedList extends StatelessWidget {
         Align(
           alignment: Alignment.centerRight,
           child: Text(
-            'Tap a member\'s initials to reassign an item',
+            'Tap a member\'s initials to choose who shared it',
             style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
           ),
         ),
       ],
+    );
+  }
+}
+
+class _MemberPickerSheet extends StatefulWidget {
+  final List<GroupMemberModel> members;
+  final List<String> selectedUids;
+  final ColorScheme scheme;
+  const _MemberPickerSheet({
+    required this.members,
+    required this.selectedUids,
+    required this.scheme,
+  });
+
+  @override
+  State<_MemberPickerSheet> createState() => _MemberPickerSheetState();
+}
+
+class _MemberPickerSheetState extends State<_MemberPickerSheet> {
+  late final Set<String> _picked = {...widget.selectedUids};
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = widget.scheme;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: scheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Text(
+                  'Assign to',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  'Tap everyone who shared it',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            for (final member in widget.members)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(
+                  backgroundColor: avatarColorFor(member.uid),
+                  child: Text(
+                    member.initials,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ),
+                title: Text(member.displayName),
+                trailing: _picked.contains(member.uid)
+                    ? Icon(Icons.check_circle_rounded, color: scheme.primary)
+                    : Icon(
+                        Icons.circle_outlined,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                onTap: () => setState(() {
+                  if (!_picked.add(member.uid)) _picked.remove(member.uid);
+                }),
+              ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _picked.isEmpty
+                    ? null
+                    : () => Navigator.pop(context, _picked.toList()),
+                child: const Text('Done'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

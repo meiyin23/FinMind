@@ -125,9 +125,23 @@ void main() {
         ReceiptItemDraft(name: 'Teh tarik', amount: 3.50),
         ReceiptItemDraft(name: 'Noodles', amount: 11.00),
       ];
-      final splits = GroupPoolRepository.itemizedSplit(items, ['a', 'a', 'b']);
+      final splits = GroupPoolRepository.itemizedSplit(items, [
+        ['a'],
+        ['a'],
+        ['b'],
+      ]);
       expect(splits['a'], closeTo(16.00, 0.001));
       expect(splits['b'], closeTo(11.00, 0.001));
+    });
+
+    test('divides a shared item evenly across everyone assigned to it', () {
+      final items = [ReceiptItemDraft(name: 'Pizza', amount: 30.00)];
+      final splits = GroupPoolRepository.itemizedSplit(items, [
+        ['a', 'b', 'c'],
+      ]);
+      expect(splits['a'], closeTo(10.00, 0.001));
+      expect(splits['b'], closeTo(10.00, 0.001));
+      expect(splits['c'], closeTo(10.00, 0.001));
     });
 
     test('rounds each member total to 2 decimal places', () {
@@ -135,7 +149,10 @@ void main() {
         ReceiptItemDraft(name: 'x', amount: 10.005),
         ReceiptItemDraft(name: 'y', amount: 0.001),
       ];
-      final splits = GroupPoolRepository.itemizedSplit(items, ['a', 'a']);
+      final splits = GroupPoolRepository.itemizedSplit(items, [
+        ['a'],
+        ['a'],
+      ]);
       expect(splits['a'], 10.01);
     });
   });
@@ -148,14 +165,17 @@ void main() {
       expect(splits['c'], 30);
     });
 
-    test('rounding remainder goes to the last member, total matches exactly', () {
-      final splits = GroupPoolRepository.equalSplit(100, ['a', 'b', 'c']);
-      final total = splits.values.fold<double>(0, (sum, v) => sum + v);
-      expect(total, closeTo(100, 0.001));
-      // First two members get the same base share; the last absorbs the
-      // rounding remainder so the three don't have to be identical.
-      expect(splits['a'], splits['b']);
-    });
+    test(
+      'rounding remainder goes to the last member, total matches exactly',
+      () {
+        final splits = GroupPoolRepository.equalSplit(100, ['a', 'b', 'c']);
+        final total = splits.values.fold<double>(0, (sum, v) => sum + v);
+        expect(total, closeTo(100, 0.001));
+        // First two members get the same base share; the last absorbs the
+        // rounding remainder so the three don't have to be identical.
+        expect(splits['a'], splits['b']);
+      },
+    );
 
     test('empty member list returns an empty split', () {
       expect(GroupPoolRepository.equalSplit(100, []), isEmpty);

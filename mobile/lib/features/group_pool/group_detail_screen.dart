@@ -142,6 +142,7 @@ class _ExpensesTab extends StatelessWidget {
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => ExpenseDetailScreen(
+                              group: group,
                               expense: expense,
                               members: members,
                             ),

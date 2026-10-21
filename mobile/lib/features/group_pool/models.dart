@@ -188,7 +188,7 @@ class GroupExpenseItemModel {
   final String groupId;
   final String name;
   final double amount;
-  final String assignedToUid;
+  final List<String> assignedToUids;
 
   GroupExpenseItemModel({
     required this.id,
@@ -196,20 +196,23 @@ class GroupExpenseItemModel {
     required this.groupId,
     required this.name,
     required this.amount,
-    required this.assignedToUid,
+    required this.assignedToUids,
   });
 
   factory GroupExpenseItemModel.fromDoc(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final d = doc.data()!;
+    final legacyUid = d['assignedToUid'] as String?;
     return GroupExpenseItemModel(
       id: doc.id,
       expenseId: d['expenseId'] as String? ?? '',
       groupId: d['groupId'] as String? ?? '',
       name: d['name'] as String? ?? 'Item',
       amount: (d['amount'] as num?)?.toDouble() ?? 0,
-      assignedToUid: d['assignedToUid'] as String? ?? '',
+      assignedToUids:
+          (d['assignedToUids'] as List?)?.map((e) => e as String).toList() ??
+          (legacyUid != null ? [legacyUid] : const []),
     );
   }
 }

@@ -301,7 +301,7 @@ class GroupPoolRepository {
     DateTime? date,
     String entryMethod = 'manual',
     List<ReceiptItemDraft>? items,
-    List<String>? itemAssignedToUids,
+    List<List<String>>? itemAssignedToUids,
   }) async {
     final expenseRef = _firestore.collection('expenses').doc();
     final batch = _firestore.batch();
@@ -316,10 +316,85 @@ class GroupPoolRepository {
       'entryMethod': entryMethod,
       'createdAt': FieldValue.serverTimestamp(),
     });
+    _writeSplitsAndItems(
+      batch: batch,
+      expenseId: expenseRef.id,
+      groupId: groupId,
+      splitsByUid: splitsByUid,
+      items: items,
+      itemAssignedToUids: itemAssignedToUids,
+    );
+    await batch.commit();
+  }
+
+  /// Updates a previously saved expense in place (FR-06d) — the expense
+  /// doc's own fields are updated directly, while its `expenseSplits`/
+  /// `expenseItems` are dropped and rewritten from scratch rather than
+  /// diffed, since the split method or item list may have changed entirely.
+  Future<void> updateExpense({
+    required String expenseId,
+    required String groupId,
+    required String description,
+    required double amount,
+    required String currency,
+    required String paidByUid,
+    required SplitMethod splitMethod,
+    required Map<String, double> splitsByUid,
+    DateTime? date,
+    String entryMethod = 'manual',
+    List<ReceiptItemDraft>? items,
+    List<List<String>>? itemAssignedToUids,
+  }) async {
+    final expenseRef = _firestore.collection('expenses').doc(expenseId);
+    final batch = _firestore.batch();
+    batch.update(expenseRef, {
+      'description': description,
+      'amount': amount,
+      'currency': currency,
+      'paidByUid': paidByUid,
+      'splitMethod': splitMethodToString(splitMethod),
+      'date': Timestamp.fromDate(date ?? DateTime.now()),
+      'entryMethod': entryMethod,
+    });
+    final oldSplits = await _firestore
+        .collection('expenseSplits')
+        .where('expenseId', isEqualTo: expenseId)
+        .where('groupId', isEqualTo: groupId)
+        .get();
+    for (final doc in oldSplits.docs) {
+      batch.delete(doc.reference);
+    }
+    final oldItems = await _firestore
+        .collection('expenseItems')
+        .where('expenseId', isEqualTo: expenseId)
+        .where('groupId', isEqualTo: groupId)
+        .get();
+    for (final doc in oldItems.docs) {
+      batch.delete(doc.reference);
+    }
+    _writeSplitsAndItems(
+      batch: batch,
+      expenseId: expenseId,
+      groupId: groupId,
+      splitsByUid: splitsByUid,
+      items: items,
+      itemAssignedToUids: itemAssignedToUids,
+    );
+    await batch.commit();
+  }
+
+  void _writeSplitsAndItems({
+    required WriteBatch batch,
+    required String expenseId,
+    required String groupId,
+    required Map<String, double> splitsByUid,
+    List<ReceiptItemDraft>? items,
+    List<List<String>>? itemAssignedToUids,
+  }) {
     for (final entry in splitsByUid.entries) {
       final splitRef = _firestore.collection('expenseSplits').doc();
       batch.set(splitRef, {
-        'expenseId': expenseRef.id,
+        'expenseId': expenseId,
         'groupId': groupId,
         'memberUid': entry.key,
         'amount': entry.value,
@@ -329,15 +404,14 @@ class GroupPoolRepository {
       for (var i = 0; i < items.length; i++) {
         final itemRef = _firestore.collection('expenseItems').doc();
         batch.set(itemRef, {
-          'expenseId': expenseRef.id,
+          'expenseId': expenseId,
           'groupId': groupId,
           'name': items[i].name,
           'amount': items[i].amount,
-          'assignedToUid': itemAssignedToUids[i],
+          'assignedToUids': itemAssignedToUids[i],
         });
       }
     }
-    await batch.commit();
   }
 
   Stream<List<GroupExpenseItemModel>> expenseItems(
@@ -352,16 +426,21 @@ class GroupPoolRepository {
         .map((snap) => snap.docs.map(GroupExpenseItemModel.fromDoc).toList());
   }
 
-  /// Sums each item's amount onto whichever member it's assigned to — the
-  /// per-member share for an itemized split (FR-06k).
+  /// Divides each item's amount evenly across whoever it's assigned to —
+  /// one person if they didn't share it, several if they did — and sums
+  /// those shares onto each member for an itemized split (FR-06k).
   static Map<String, double> itemizedSplit(
     List<ReceiptItemDraft> items,
-    List<String> assignedToUids,
+    List<List<String>> assignedToUids,
   ) {
     final splits = <String, double>{};
     for (var i = 0; i < items.length; i++) {
-      final uid = assignedToUids[i];
-      splits[uid] = (splits[uid] ?? 0) + items[i].amount;
+      final sharers = assignedToUids[i];
+      if (sharers.isEmpty) continue;
+      final share = items[i].amount / sharers.length;
+      for (final uid in sharers) {
+        splits[uid] = (splits[uid] ?? 0) + share;
+      }
     }
     return {
       for (final entry in splits.entries)
