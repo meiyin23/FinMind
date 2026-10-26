@@ -75,6 +75,7 @@ class TransactionHistoryScreen extends StatefulWidget {
 
 class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   _TimeRange _range = _TimeRange.all;
+  DateTimeRange? _customRange;
   String? _categoryFilterId;
   final _searchController = TextEditingController();
   String _searchQuery = '';
@@ -89,6 +90,23 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  bool _matchesCustomRange(TransactionModel t) {
+    final range = _customRange;
+    if (range == null) return true;
+    return !t.transactionDate.isAfter(range.end.add(const Duration(days: 1)));
+  }
+
+  Future<void> _pickCustomRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2000),
+      lastDate: now,
+      initialDateRange: _customRange,
+    );
+    if (picked != null) setState(() => _customRange = picked);
   }
 
   bool _matchesCategory(TransactionModel t) {
@@ -179,12 +197,25 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                   for (final r in _TimeRange.values) ...[
                     _FilterChip(
                       label: r.label,
-                      selected: _range == r,
+                      selected: _customRange == null && _range == r,
                       scheme: scheme,
-                      onTap: () => setState(() => _range = r),
+                      onTap: () => setState(() {
+                        _range = r;
+                        _customRange = null;
+                      }),
                     ),
                     const SizedBox(width: 8),
                   ],
+                  _FilterChip(
+                    label: _customRange == null
+                        ? 'Custom Range'
+                        : '${_exactDate(_customRange!.start)} – ${_exactDate(_customRange!.end)}',
+                    icon: Icons.date_range_rounded,
+                    iconColor: scheme.onSurfaceVariant,
+                    selected: _customRange != null,
+                    scheme: scheme,
+                    onTap: _pickCustomRange,
+                  ),
                 ],
               ),
             ),
@@ -233,7 +264,9 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
             const SizedBox(height: 8),
             Expanded(
               child: StreamBuilder<List<TransactionModel>>(
-                stream: FinanceRepository().transactionsFrom(_range.start),
+                stream: FinanceRepository().transactionsFrom(
+                  _customRange?.start ?? _range.start,
+                ),
                 builder: (context, snapshot) {
                   if (!snapshot.hasData) {
                     return const Center(child: CircularProgressIndicator());
@@ -241,6 +274,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                   final transactions = snapshot.data!
                       .where(_matchesCategory)
                       .where(_matchesSearch)
+                      .where(_matchesCustomRange)
                       .toList();
                   if (transactions.isEmpty) {
                     return Center(
