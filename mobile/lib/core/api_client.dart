@@ -4,7 +4,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-const _prodBackendUrl = 'https://finmind-api-337028333564.asia-southeast1.run.app';
+const _prodBackendUrl =
+    'https://finmind-api-337028333564.asia-southeast1.run.app';
 
 /// Release builds (TestFlight/App Store) always hit the deployed Cloud Run
 /// backend, reachable from any network. Debug builds still hit the dev
@@ -16,7 +17,7 @@ String get backendBaseUrl {
   if (Platform.isAndroid) {
     return 'http://10.0.2.2:8000';
   }
-  return 'http://MacBook-Air-5.local:8000';
+  return 'http://MacBook-Air-6.local:8000';
 }
 
 class ApiClient {

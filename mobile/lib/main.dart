@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/gestures.dart';
@@ -5,11 +8,14 @@ import 'package:flutter/material.dart';
 
 import 'core/accent_colors.dart';
 import 'core/app_messenger.dart';
+import 'core/app_navigator.dart';
 import 'core/app_theme.dart';
+import 'core/dialogs.dart';
 import 'core/notifications_service.dart';
 import 'core/text_scale.dart';
 import 'features/auth/auth_gate.dart';
 import 'features/auth/auth_repository.dart';
+import 'features/group_pool/group_pool_repository.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
@@ -27,8 +33,66 @@ class AppScrollBehavior extends MaterialScrollBehavior {
   };
 }
 
-class MainApp extends StatelessWidget {
+class MainApp extends StatefulWidget {
   const MainApp({super.key});
+
+  @override
+  State<MainApp> createState() => _MainAppState();
+}
+
+class _MainAppState extends State<MainApp> {
+  final _appLinks = AppLinks();
+  StreamSubscription<Uri>? _linkSubscription;
+  StreamSubscription<User?>? _authSubscription;
+  String? _pendingJoinCode;
+
+  @override
+  void initState() {
+    super.initState();
+    _appLinks.getInitialLink().then((uri) {
+      if (uri != null) _handleIncomingUri(uri);
+    });
+    _linkSubscription = _appLinks.uriLinkStream.listen(_handleIncomingUri);
+  }
+
+  @override
+  void dispose() {
+    _linkSubscription?.cancel();
+    _authSubscription?.cancel();
+    super.dispose();
+  }
+
+  void _handleIncomingUri(Uri uri) {
+    if (uri.scheme != 'finmind' || uri.host != 'join') return;
+    final code = uri.queryParameters['code'];
+    if (code == null || code.isEmpty) return;
+
+    if (FirebaseAuth.instance.currentUser == null) {
+      _pendingJoinCode = code;
+      _authSubscription ??= FirebaseAuth.instance.authStateChanges().listen((
+        user,
+      ) {
+        if (user != null && _pendingJoinCode != null) {
+          final pending = _pendingJoinCode!;
+          _pendingJoinCode = null;
+          _joinWithCode(pending);
+        }
+      });
+      return;
+    }
+    _joinWithCode(code);
+  }
+
+  Future<void> _joinWithCode(String code) async {
+    final error = await GroupPoolRepository().joinGroupByCode(code);
+    final navigatorState = rootNavigatorKey.currentState;
+    if (navigatorState == null || !navigatorState.mounted) return;
+    await showMessageDialog(
+      navigatorState.context,
+      title: error == null ? 'Joined group' : 'Could not join',
+      message: error ?? 'You\'ve joined the group via invite link.',
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +132,7 @@ class MainApp extends StatelessWidget {
     return MaterialApp(
       title: 'FinMind',
       debugShowCheckedModeBanner: false,
+      navigatorKey: rootNavigatorKey,
       scaffoldMessengerKey: rootScaffoldMessengerKey,
       theme: AppTheme.light(accent),
       darkTheme: AppTheme.dark(accent),

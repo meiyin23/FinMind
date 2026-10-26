@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/avatar_colors.dart';
 import '../../core/currency.dart';
@@ -267,6 +268,49 @@ class _MembersTab extends StatelessWidget {
     }
   }
 
+  Future<void> _shareInviteLink(BuildContext context) async {
+    final link = 'finmind://join?code=${group.inviteCode}';
+    await Share.share(
+      'Join my FinMind group "${group.name}"! Tap this link to join: $link\n\n'
+      'Or enter code ${group.inviteCode} manually in the app.',
+      subject: 'Join ${group.name} on FinMind',
+    );
+  }
+
+  Future<void> _addPlaceholderMember(BuildContext context) async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Add member'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Name',
+            hintText: 'e.g. Alex (no account)',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    if (name != null && name.isNotEmpty) {
+      await repository.addPlaceholderMember(
+        groupId: group.id,
+        displayName: name,
+      );
+    }
+  }
+
   Future<void> _confirmRemove(
     BuildContext context,
     GroupMemberModel member,
@@ -340,10 +384,27 @@ class _MembersTab extends StatelessWidget {
                   size: 18,
                   color: scheme.onSurfaceVariant,
                 ),
+                IconButton(
+                  tooltip: 'Share invite link',
+                  onPressed: () => _shareInviteLink(context),
+                  icon: Icon(
+                    Icons.ios_share_rounded,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
               ],
             ),
           ),
         ),
+        if (_iAmOwner) ...[
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: () => _addPlaceholderMember(context),
+            icon: const Icon(Icons.person_add_rounded, size: 18),
+            label: const Text('Add member'),
+          ),
+        ],
         const SizedBox(height: 16),
         StreamBuilder<List<GroupMemberModel>>(
           stream: repository.groupMembers(group.id),
@@ -386,6 +447,17 @@ class _MembersTab extends StatelessWidget {
                               ),
                             ),
                           ),
+                          if (member.isPlaceholder)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: Text(
+                                'No account',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
                           if (member.isOwner)
                             Text(
                               'Owner',

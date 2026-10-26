@@ -1031,10 +1031,10 @@ class _LivePulseState extends State<_LivePulse>
               height: 7,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: widget.scheme.primary.withValues(alpha: 0.5 + t * 0.5),
+                color: incomeColor.withValues(alpha: 0.5 + t * 0.5),
                 boxShadow: [
                   BoxShadow(
-                    color: widget.scheme.primary.withValues(alpha: t * 0.5),
+                    color: incomeColor.withValues(alpha: t * 0.5),
                     blurRadius: 6 * t,
                     spreadRadius: 1 * t,
                   ),

@@ -1,8 +1,8 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/api_client.dart';
+import '../../core/app_theme.dart';
 import '../../core/avatar_colors.dart';
 import '../../core/currency.dart';
 import '../../core/segmented_toggle.dart';
@@ -47,7 +47,9 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
   late final Map<String, TextEditingController> _customControllers = {
     for (final m in widget.members)
       m.uid: TextEditingController(
-        text: _existingSplitFor(m.uid).toStringAsFixed(2),
+        text: widget.existingSplits == null
+            ? ''
+            : _existingSplitFor(m.uid).toStringAsFixed(2),
       ),
   };
   late String _paidByUid =
@@ -91,6 +93,9 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
     0,
     (sum, c) => sum + (double.tryParse(c.text.trim()) ?? 0),
   );
+
+  double get _itemsTotal =>
+      _scannedItems.fold<double>(0, (sum, item) => sum + item.amount);
 
   bool get _hasScannedItems => _scannedItems.isNotEmpty;
 
@@ -138,11 +143,13 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
       if (!mounted) return;
       setState(() {
         _descriptionController.text = result.merchantName;
-        _amountController.text = result.total.toStringAsFixed(2);
         _scannedItems = result.items;
+        _amountController.text = result.items.isEmpty
+            ? result.total.toStringAsFixed(2)
+            : _itemsTotal.toStringAsFixed(2);
         _itemAssignedToUids = List.generate(
           result.items.length,
-          (_) => [FirebaseAuth.instance.currentUser!.uid],
+          (_) => <String>[],
         );
         _splitMethod = SplitMethod.itemized;
         _isScanMode = false;
@@ -200,6 +207,21 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
     }
     if (_descriptionController.text.trim().isEmpty) {
       setState(() => _errorMessage = 'Enter what this expense was for.');
+      return;
+    }
+    if (_splitMethod == SplitMethod.itemized &&
+        _itemAssignedToUids.any((uids) => uids.isEmpty)) {
+      setState(() => _errorMessage = 'Assign every item to someone first.');
+      return;
+    }
+    if (_splitMethod == SplitMethod.itemized &&
+        (_itemsTotal - amount).abs() > 0.01) {
+      setState(
+        () => _errorMessage =
+            'Item amounts (${_itemsTotal.toStringAsFixed(2)}) don\'t add up '
+            'to the total (${amount.toStringAsFixed(2)}). Adjust the amount '
+            'to match the items before saving.',
+      );
       return;
     }
 
@@ -309,7 +331,7 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
                 TextField(
                   controller: _descriptionController,
                   decoration: const InputDecoration(
-                    labelText: 'What was it for?',
+                    labelText: 'Merchant',
                     hintText: 'e.g. Seminyak Dinner',
                   ),
                 ),
@@ -446,7 +468,10 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
                                       decimal: true,
                                     ),
                                 onChanged: (_) => setState(() {}),
-                                decoration: InputDecoration(labelText: symbol),
+                                decoration: InputDecoration(
+                                  labelText: symbol,
+                                  hintText: '0.00',
+                                ),
                               ),
                             )
                           else
@@ -598,13 +623,20 @@ class _ItemizedList extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w500),
                       ),
                       Text(
-                        assignedToUids[i].length > 1
+                        assignedToUids[i].isEmpty
+                            ? 'Unassigned'
+                            : assignedToUids[i].length > 1
                             ? '$symbol ${item.amount.toStringAsFixed(2)} '
                                   '· split ${assignedToUids[i].length} ways'
                             : '$symbol ${item.amount.toStringAsFixed(2)}',
                         style: TextStyle(
                           fontSize: 12,
-                          color: scheme.onSurfaceVariant,
+                          color: assignedToUids[i].isEmpty
+                              ? scheme.error
+                              : scheme.onSurfaceVariant,
+                          fontWeight: assignedToUids[i].isEmpty
+                              ? FontWeight.w600
+                              : FontWeight.normal,
                         ),
                       ),
                     ],
@@ -614,35 +646,59 @@ class _ItemizedList extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                   onTap: () => onTapItem(i),
                   child: Tooltip(
-                    message: 'Tap to reassign',
-                    child: SizedBox(
-                      height: 32,
-                      width: 16 + 18.0 * assignedToUids[i].length.clamp(1, 4),
-                      child: Stack(
-                        children: [
-                          for (final (j, uid)
-                              in assignedToUids[i].take(4).toList().indexed)
-                            Positioned(
-                              left: j * 18.0,
-                              child: CircleAvatar(
-                                radius: 16,
-                                backgroundColor: scheme.surface,
-                                child: CircleAvatar(
-                                  radius: 14,
-                                  backgroundColor: avatarColorFor(uid),
-                                  child: Text(
-                                    _memberFor(uid)?.initials ?? '?',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                    ),
-                                  ),
-                                ),
+                    message: assignedToUids[i].isEmpty
+                        ? 'Tap to assign'
+                        : 'Tap to reassign',
+                    child: assignedToUids[i].isEmpty
+                        ? Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: scheme.error,
+                                width: 1.5,
                               ),
                             ),
-                        ],
-                      ),
-                    ),
+                            child: Icon(
+                              Icons.person_add_alt_1_rounded,
+                              size: 16,
+                              color: scheme.error,
+                            ),
+                          )
+                        : SizedBox(
+                            height: 32,
+                            width:
+                                16 +
+                                18.0 * assignedToUids[i].length.clamp(1, 4),
+                            child: Stack(
+                              children: [
+                                for (final (j, uid)
+                                    in assignedToUids[i]
+                                        .take(4)
+                                        .toList()
+                                        .indexed)
+                                  Positioned(
+                                    left: j * 18.0,
+                                    child: CircleAvatar(
+                                      radius: 16,
+                                      backgroundColor: scheme.surface,
+                                      child: CircleAvatar(
+                                        radius: 14,
+                                        backgroundColor: avatarColorFor(uid),
+                                        child: Text(
+                                          _memberFor(uid)?.initials ?? '?',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                   ),
                 ),
               ],
@@ -728,7 +784,10 @@ class _MemberPickerSheetState extends State<_MemberPickerSheet> {
                 ),
                 title: Text(member.displayName),
                 trailing: _picked.contains(member.uid)
-                    ? Icon(Icons.check_circle_rounded, color: scheme.primary)
+                    ? Icon(
+                        Icons.check_circle_rounded,
+                        color: AppTheme.accentOnSurface(scheme),
+                      )
                     : Icon(
                         Icons.circle_outlined,
                         color: scheme.onSurfaceVariant,

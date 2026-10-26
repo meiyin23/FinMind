@@ -69,6 +69,7 @@ class GroupMemberModel {
   final String displayName;
   final String role;
   final DateTime joinedAt;
+  final bool isPlaceholder;
 
   bool get isOwner => role == 'owner';
 
@@ -79,6 +80,7 @@ class GroupMemberModel {
     required this.displayName,
     required this.role,
     required this.joinedAt,
+    required this.isPlaceholder,
   });
 
   String get initials {
@@ -99,6 +101,7 @@ class GroupMemberModel {
       displayName: d['displayName'] as String? ?? 'Member',
       role: d['role'] as String? ?? 'member',
       joinedAt: (d['joinedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      isPlaceholder: d['isPlaceholder'] as bool? ?? false,
     );
   }
 }

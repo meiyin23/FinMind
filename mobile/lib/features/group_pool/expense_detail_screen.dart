@@ -61,6 +61,35 @@ class ExpenseDetailScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _deleteExpense(
+    BuildContext context,
+    GroupPoolRepository repository,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete expense?'),
+        content: const Text("This can't be undone."),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(
+              'Delete',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await repository.deleteExpense(expense.id, expense.groupId);
+    if (context.mounted) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -76,6 +105,11 @@ class ExpenseDetailScreen extends StatelessWidget {
             icon: const Icon(Icons.edit_rounded),
             tooltip: 'Edit expense',
             onPressed: () => _editExpense(context, repository),
+          ),
+          IconButton(
+            icon: Icon(Icons.delete_rounded, color: scheme.error),
+            tooltip: 'Delete expense',
+            onPressed: () => _deleteExpense(context, repository),
           ),
         ],
       ),
@@ -211,6 +245,11 @@ class ExpenseDetailScreen extends StatelessWidget {
                   }
                   final splits = List<ExpenseSplitModel>.from(snapshot.data!)
                     ..sort((a, b) => b.amount.compareTo(a.amount));
+                  final owedToPayer = splits.where(
+                    (s) => s.memberUid != expense.paidByUid && s.amount > 0.01,
+                  );
+                  final payerName =
+                      _memberFor(expense.paidByUid)?.displayName ?? 'Someone';
                   return Column(
                     children: [
                       for (final split in splits)
@@ -224,6 +263,23 @@ class ExpenseDetailScreen extends StatelessWidget {
                           symbol: symbol,
                           scheme: scheme,
                         ),
+                      if (owedToPayer.isNotEmpty) ...[
+                        Divider(color: scheme.outlineVariant, height: 20),
+                        for (final split in owedToPayer)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Text(
+                              '${_memberFor(split.memberUid)?.displayName ?? 'Someone'} '
+                              'owes $payerName '
+                              '$symbol ${split.amount.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                      ],
                     ],
                   );
                 },

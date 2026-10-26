@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/app_theme.dart';
 import '../../core/currency.dart';
 import '../../core/semantic_colors.dart';
 import '../../core/tap_scale.dart';
@@ -560,7 +559,7 @@ class _HistoryTile extends StatelessWidget {
                     Text(
                       '$symbol ${transaction.reimbursableAmount.toStringAsFixed(2)} owed back',
                       style: TextStyle(
-                        color: AppTheme.accentOnSurface(scheme),
+                        color: incomeColor,
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),

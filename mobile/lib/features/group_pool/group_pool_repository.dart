@@ -59,6 +59,17 @@ String _generateInviteCode() {
   ).join();
 }
 
+const _placeholderIdChars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
+String _generatePlaceholderUid() {
+  final rand = Random.secure();
+  final suffix = List.generate(
+    20,
+    (_) => _placeholderIdChars[rand.nextInt(_placeholderIdChars.length)],
+  ).join();
+  return 'placeholder_$suffix';
+}
+
 /// Computes the minimum amount owed/owed-back per member from an expense
 /// list + the full split list (positive = net amount owed *to* this
 /// member; negative = net amount this member owes). Purely a client-side
@@ -179,6 +190,27 @@ class GroupPoolRepository {
       'joinedAt': FieldValue.serverTimestamp(),
     });
     return null;
+  }
+
+  Future<void> addPlaceholderMember({
+    required String groupId,
+    required String displayName,
+  }) async {
+    final name = displayName.trim();
+    if (name.isEmpty) return;
+    final placeholderUid = _generatePlaceholderUid();
+    await _firestore.collection('groups').doc(groupId).update({
+      'memberUids': FieldValue.arrayUnion([placeholderUid]),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    await _firestore.collection('groupMembers').add({
+      'groupId': groupId,
+      'uid': placeholderUid,
+      'displayName': name,
+      'role': 'member',
+      'isPlaceholder': true,
+      'joinedAt': FieldValue.serverTimestamp(),
+    });
   }
 
   Future<void> removeMember({
@@ -380,6 +412,31 @@ class GroupPoolRepository {
       items: items,
       itemAssignedToUids: itemAssignedToUids,
     );
+    await batch.commit();
+  }
+
+  /// Deletes an expense along with its `expenseSplits`/`expenseItems`, so
+  /// no orphaned split or item documents are left behind for group
+  /// balances to keep reading.
+  Future<void> deleteExpense(String expenseId, String groupId) async {
+    final batch = _firestore.batch();
+    batch.delete(_firestore.collection('expenses').doc(expenseId));
+    final oldSplits = await _firestore
+        .collection('expenseSplits')
+        .where('expenseId', isEqualTo: expenseId)
+        .where('groupId', isEqualTo: groupId)
+        .get();
+    for (final doc in oldSplits.docs) {
+      batch.delete(doc.reference);
+    }
+    final oldItems = await _firestore
+        .collection('expenseItems')
+        .where('expenseId', isEqualTo: expenseId)
+        .where('groupId', isEqualTo: groupId)
+        .get();
+    for (final doc in oldItems.docs) {
+      batch.delete(doc.reference);
+    }
     await batch.commit();
   }
 

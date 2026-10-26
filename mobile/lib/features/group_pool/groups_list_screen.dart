@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../../core/avatar_colors.dart';
 import '../../core/currency.dart';
+import '../../core/dialogs.dart';
 import '../../core/semantic_colors.dart';
 import 'group_detail_screen.dart';
 import 'group_pool_repository.dart';
@@ -20,25 +21,6 @@ class GroupsListScreen extends StatefulWidget {
 class _GroupsListScreenState extends State<GroupsListScreen> {
   final _repository = GroupPoolRepository();
 
-  Future<void> _showMessageDialog({
-    required String title,
-    required String message,
-  }) {
-    return showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _openCreateJoinSheet() async {
     final scheme = Theme.of(context).colorScheme;
     await showModalBottomSheet<void>(
@@ -53,8 +35,11 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
             child: _CreateJoinGroupSheet(
               repository: _repository,
               scheme: scheme,
-              onError: (message) =>
-                  _showMessageDialog(title: 'Could not join', message: message),
+              onError: (message) => showMessageDialog(
+                context,
+                title: 'Could not join',
+                message: message,
+              ),
             ),
           ),
         );

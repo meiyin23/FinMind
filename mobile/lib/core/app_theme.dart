@@ -193,6 +193,22 @@ class AppTheme {
         ),
       ),
       dividerTheme: DividerThemeData(color: scheme.outlineVariant),
+      tabBarTheme: TabBarThemeData(
+        labelColor: safeAccent,
+        unselectedLabelColor: scheme.onSurfaceVariant,
+        indicatorColor: safeAccent,
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: safeAccent),
+      checkboxTheme: CheckboxThemeData(
+        side: needsContrastBorder(scheme)
+            ? BorderSide(color: scheme.onSurface, width: 1.5)
+            : null,
+      ),
+      switchTheme: SwitchThemeData(
+        trackOutlineColor: needsContrastBorder(scheme)
+            ? WidgetStateProperty.all(scheme.onSurface)
+            : null,
+      ),
     );
   }
 }

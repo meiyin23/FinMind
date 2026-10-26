@@ -38,6 +38,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   final _merchantFocusNode = FocusNode();
   final _noteController = TextEditingController();
   final _reimbursableController = TextEditingController();
+  final _manualConvertedController = TextEditingController();
   ExpenseCategory? _selectedCategory;
   bool _isSaving = false;
   bool _isScanning = false;
@@ -60,6 +61,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       if (existing.hasOriginalCurrency) {
         _currencyCode = existing.originalCurrency!;
         _amountController.text = existing.originalAmount!.toStringAsFixed(2);
+        _manualConvertedController.text = existing.amount.toStringAsFixed(2);
       } else {
         _currencyCode = 'MYR';
         _amountController.text = existing.amount.toStringAsFixed(2);
@@ -84,27 +86,32 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     _merchantFocusNode.dispose();
     _noteController.dispose();
     _reimbursableController.dispose();
+    _manualConvertedController.dispose();
     super.dispose();
   }
 
-  Future<void> _suggestCategory() async {
-    if (_isIncome || _selectedCategory != null) return;
+  Future<bool> _suggestCategory() async {
+    if (_isIncome || _selectedCategory != null) return true;
     final merchant = _merchantController.text.trim();
-    if (merchant.isEmpty) return;
+    if (merchant.isEmpty) return false;
     try {
       final idToken = await FirebaseAuth.instance.currentUser!.getIdToken();
       final result = await ApiClient().get(
         '/transactions/suggest-category?merchant_name=${Uri.encodeQueryComponent(merchant)}',
         idToken: idToken!,
       );
-      if (!mounted || _selectedCategory != null) return;
-      setState(
-        () => _selectedCategory = ExpenseCategory.fromId(
-          result['category'] as String?,
-        ),
-      );
+      if (!mounted) return false;
+      if (_selectedCategory == null) {
+        setState(
+          () => _selectedCategory = ExpenseCategory.fromId(
+            result['category'] as String?,
+          ),
+        );
+      }
+      return true;
     } catch (e) {
       debugPrint('suggest-category failed: $e');
+      return false;
     }
   }
 
@@ -341,6 +348,22 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     if (_currencyCode == 'MYR') {
       return (amount, reimbursable, null, null, false);
     }
+    final manualConverted = double.tryParse(
+      _manualConvertedController.text.trim(),
+    );
+    if (manualConverted != null && manualConverted > 0) {
+      final impliedRate = manualConverted / amount;
+      final convertedReimbursable = double.parse(
+        (reimbursable * impliedRate).toStringAsFixed(2),
+      );
+      return (
+        manualConverted,
+        convertedReimbursable,
+        amount,
+        _currencyCode,
+        false,
+      );
+    }
     try {
       final rate = await FinanceRepository().fetchExchangeRate(
         fromCode: _currencyCode,
@@ -377,11 +400,16 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       );
       return;
     }
+    var suggestionSucceeded = true;
     if (!_isIncome && _selectedCategory == null) {
-      await _suggestCategory();
+      suggestionSucceeded = await _suggestCategory();
     }
     if (!_isIncome && _selectedCategory == null) {
-      setState(() => _errorMessage = 'Select a category.');
+      setState(
+        () => _errorMessage = suggestionSucceeded
+            ? 'Select a category.'
+            : "Couldn't suggest a category (check your connection) — please pick one.",
+      );
       return;
     }
     final reimbursable =
@@ -584,10 +612,22 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   if (_currencyCode != 'MYR') ...[
                     const SizedBox(height: 4),
                     Text(
-                      'Converted to MYR using a live exchange rate when saved.',
+                      'Converted to MYR using a live exchange rate when saved, '
+                      'unless you enter the actual charged amount below.',
                       style: TextStyle(
                         fontSize: 11,
                         color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _manualConvertedController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Actual amount charged in MYR (optional)',
+                        hintText: 'e.g. from your bank statement',
                       ),
                     ),
                   ],

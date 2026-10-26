@@ -647,7 +647,10 @@ class _InputBar extends StatelessWidget {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(999),
-                      borderSide: BorderSide(color: scheme.primary, width: 1.5),
+                      borderSide: BorderSide(
+                        color: AppTheme.accentOnSurface(scheme),
+                        width: 1.5,
+                      ),
                     ),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 20,

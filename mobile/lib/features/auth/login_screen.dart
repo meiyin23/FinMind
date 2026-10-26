@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/app_theme.dart';
 import '../../core/segmented_toggle.dart';
 import 'auth_repository.dart';
 
@@ -343,7 +344,11 @@ class _BrandHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Icon(Icons.credit_card_rounded, color: scheme.primary, size: 40),
+        Icon(
+          Icons.credit_card_rounded,
+          color: AppTheme.accentOnSurface(scheme),
+          size: 40,
+        ),
         const SizedBox(height: 20),
         Text(
           'FinMind',
@@ -378,7 +383,7 @@ class _TermsCheckbox extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final linkStyle = TextStyle(
-      color: scheme.primary,
+      color: AppTheme.accentOnSurface(scheme),
       decoration: TextDecoration.underline,
       fontWeight: FontWeight.w600,
     );
