@@ -72,4 +72,5 @@ def process_group_receipt(image_bytes: bytes, target_currency: str = "MYR") -> d
         "currency": target_currency,
         "original_total": original_total,
         "original_currency": original_currency,
+        "transaction_date": draft.get("transaction_date") or "",
     }

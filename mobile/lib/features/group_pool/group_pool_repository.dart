@@ -20,6 +20,7 @@ class GroupReceiptScanResult {
   final String currency;
   final double? originalTotal;
   final String? originalCurrency;
+  final DateTime? transactionDate;
 
   GroupReceiptScanResult({
     required this.merchantName,
@@ -28,6 +29,7 @@ class GroupReceiptScanResult {
     required this.currency,
     required this.originalTotal,
     required this.originalCurrency,
+    required this.transactionDate,
   });
 
   factory GroupReceiptScanResult.fromJson(Map<String, dynamic> json) {
@@ -45,6 +47,9 @@ class GroupReceiptScanResult {
       currency: json['currency'] as String? ?? 'MYR',
       originalTotal: (json['original_total'] as num?)?.toDouble(),
       originalCurrency: json['original_currency'] as String?,
+      transactionDate: DateTime.tryParse(
+        json['transaction_date'] as String? ?? '',
+      ),
     );
   }
 }

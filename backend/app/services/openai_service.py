@@ -148,12 +148,23 @@ def structure_receipt_items(ocr_text: str) -> dict:
         "that total was tax). Only add tax/service charge as its own named item (e.g. "
         "\"Service Charge\", \"Tax\") when it is genuinely added on top — adding it when it "
         "was already included would double-count it and make the items sum to more than the "
-        "printed total; the total amount actually charged, as printed; and the 3-letter ISO "
+        "printed total; the total amount actually charged, as printed; the 3-letter ISO "
         "4217 currency code for that amount (e.g. MYR, USD, SGD — if no currency symbol or "
-        "code is shown anywhere, assume MYR, since this is a Malaysian app).\n\n"
+        "code is shown anywhere, assume MYR, since this is a Malaysian app); and the "
+        "transaction date (YYYY-MM-DD; return an empty string if no date genuinely appears "
+        "anywhere in the text — never guess or substitute today's date). Numeric "
+        "slash/dash-separated dates are ambiguous between DD/MM/YYYY (used in Malaysia and "
+        "most of the world) and MM/DD/YYYY (used in the US): if either number is greater than "
+        "12, that one is unambiguously the day. If both are 12 or less, infer the convention "
+        "from context in the OCR text — currency, merchant address/country, language, or any "
+        "other clue suggesting a US origin (use MM/DD/YYYY) versus elsewhere (use DD/MM/YYYY) "
+        "— and default to DD/MM/YYYY if there is truly no contextual signal either way, since "
+        "this is primarily a Malaysian receipt-scanning app. A spelled-out month (e.g. 'Oct 3, "
+        "2026' or '3 Oct 2026') is unambiguous and should be used directly.\n\n"
         f"OCR text:\n{ocr_text}\n\n"
         'Respond with JSON only: {"is_receipt": bool, "merchant_name": str, '
-        '"items": [{"name": str, "amount": number}], "total": number, "currency": str}'
+        '"items": [{"name": str, "amount": number}], "total": number, "currency": str, '
+        '"transaction_date": str}'
     )
     response = _client.chat.completions.create(
         model=settings.openai_model,

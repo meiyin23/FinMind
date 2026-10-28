@@ -56,6 +56,8 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
       widget.existingExpense?.paidByUid ?? widget.members.first.uid;
   late SplitMethod _splitMethod =
       widget.existingExpense?.splitMethod ?? SplitMethod.equal;
+  late DateTime _selectedDate = widget.existingExpense?.date ?? DateTime.now();
+  bool _dateMissing = false;
   bool _isScanMode = false;
   bool _isScanning = false;
   bool _isSaving = false;
@@ -153,6 +155,10 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
         );
         _splitMethod = SplitMethod.itemized;
         _isScanMode = false;
+        if (result.transactionDate != null) {
+          _selectedDate = result.transactionDate!;
+        }
+        _dateMissing = result.transactionDate == null;
       });
       if (result.originalCurrency != null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -195,6 +201,21 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
     );
     if (picked != null && picked.isNotEmpty) {
       setState(() => _itemAssignedToUids[index] = picked);
+    }
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
+    );
+    if (picked != null) {
+      setState(() {
+        _selectedDate = picked;
+        _dateMissing = false;
+      });
     }
   }
 
@@ -263,6 +284,7 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
           paidByUid: _paidByUid,
           splitMethod: _splitMethod,
           splitsByUid: splits,
+          date: _selectedDate,
           entryMethod: _splitMethod == SplitMethod.itemized ? 'ocr' : 'manual',
           items: _splitMethod == SplitMethod.itemized ? _scannedItems : null,
           itemAssignedToUids: _splitMethod == SplitMethod.itemized
@@ -278,6 +300,7 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
           paidByUid: _paidByUid,
           splitMethod: _splitMethod,
           splitsByUid: splits,
+          date: _selectedDate,
           entryMethod: _splitMethod == SplitMethod.itemized ? 'ocr' : 'manual',
           items: _splitMethod == SplitMethod.itemized ? _scannedItems : null,
           itemAssignedToUids: _splitMethod == SplitMethod.itemized
@@ -348,6 +371,23 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
                   decoration: InputDecoration(
                     labelText: 'Amount ($symbol)',
                     hintText: '0.00',
+                  ),
+                ),
+                const SizedBox(height: 16),
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _pickDate,
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      labelText: 'Date',
+                      helperText: _dateMissing
+                          ? 'No date found — please check'
+                          : null,
+                      helperStyle: TextStyle(color: scheme.error),
+                    ),
+                    child: Text(
+                      '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}',
+                    ),
                   ),
                 ),
                 const SizedBox(height: 20),
