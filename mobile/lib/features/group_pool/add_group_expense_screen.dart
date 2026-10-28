@@ -502,6 +502,17 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
                   const SizedBox(height: 16),
                   Text(_errorMessage!, style: TextStyle(color: scheme.error)),
                 ],
+                if (_splitMethod == SplitMethod.itemized) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'AI-extracted receipt items — not financial advice.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 FilledButton(
                   onPressed: _isSaving ? null : _save,

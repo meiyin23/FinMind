@@ -68,4 +68,5 @@ async def suggest_category_endpoint(
     merchant_name: str,
     uid: str = Depends(verify_token),
 ):
-    return {"category": suggest_category_ai(merchant_name)}
+    category, used_fallback = suggest_category_ai(merchant_name)
+    return {"category": category, "used_fallback": used_fallback}

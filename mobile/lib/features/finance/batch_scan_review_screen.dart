@@ -14,6 +14,7 @@ class _DraftItem {
   final TextEditingController merchantController;
   ExpenseCategory? category;
   DateTime date;
+  bool dateMissing;
   final String currency;
   final double? originalAmount;
   final String? originalCurrency;
@@ -25,6 +26,7 @@ class _DraftItem {
     required String? merchant,
     required String? categoryId,
     required this.date,
+    required this.dateMissing,
     this.currency = 'MYR',
     this.originalAmount,
     this.originalCurrency,
@@ -61,6 +63,7 @@ class _BatchScanReviewScreenState extends State<BatchScanReviewScreen> {
       merchant: r['merchant_name'] as String?,
       categoryId: r['category'] as String?,
       date: parsedDate ?? DateTime.now(),
+      dateMissing: parsedDate == null,
       currency: r['currency'] as String? ?? 'MYR',
       originalAmount: (r['original_amount'] as num?)?.toDouble(),
       originalCurrency: r['original_currency'] as String?,
@@ -139,7 +142,12 @@ class _BatchScanReviewScreenState extends State<BatchScanReviewScreen> {
       firstDate: DateTime(2000),
       lastDate: DateTime.now(),
     );
-    if (picked != null) setState(() => item.date = picked);
+    if (picked != null) {
+      setState(() {
+        item.date = picked;
+        item.dateMissing = false;
+      });
+    }
   }
 
   @override
@@ -283,7 +291,13 @@ class _DraftCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               onTap: onPickDate,
               child: InputDecorator(
-                decoration: const InputDecoration(labelText: 'Date'),
+                decoration: InputDecoration(
+                  labelText: 'Date',
+                  helperText: item.dateMissing
+                      ? 'No date found — please check'
+                      : null,
+                  helperStyle: TextStyle(color: scheme.error),
+                ),
                 child: Text(
                   '${item.date.day}/${item.date.month}/${item.date.year}',
                 ),

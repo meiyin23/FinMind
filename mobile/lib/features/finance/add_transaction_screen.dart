@@ -44,6 +44,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   bool _isScanning = false;
   bool _isFromScan = false;
   DateTime _selectedDate = DateTime.now();
+  bool _dateMissing = false;
   String? _errorMessage;
   String _currencyCode = 'MYR';
   double? _scanOriginalAmount;
@@ -105,6 +106,15 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         setState(
           () => _selectedCategory = ExpenseCategory.fromId(
             result['category'] as String?,
+          ),
+        );
+      }
+      if (result['used_fallback'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'AI unavailable — category guessed from keywords, please double-check.',
+            ),
           ),
         );
       }
@@ -180,6 +190,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         _scanOriginalAmount = originalAmountNum?.toDouble();
         _scanOriginalCurrency = originalCurrency;
         if (parsedDate != null) _selectedDate = parsedDate;
+        _dateMissing = parsedDate == null;
       });
 
       if (draft['used_fallback'] == true) {
@@ -190,17 +201,28 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             ),
           ),
         );
-      } else if (originalCurrency != null) {
-        final originalAmountText = originalAmountNum!.toStringAsFixed(2);
-        final rate = (draft['exchange_rate'] as num).toStringAsFixed(4);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Converted $originalCurrency $originalAmountText to MYR at '
-              'today\'s rate ($rate).',
+      } else {
+        if (parsedDate == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'No date found on the receipt — please set it manually.',
+              ),
             ),
-          ),
-        );
+          );
+        }
+        if (originalCurrency != null) {
+          final originalAmountText = originalAmountNum!.toStringAsFixed(2);
+          final rate = (draft['exchange_rate'] as num).toStringAsFixed(4);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Converted $originalCurrency $originalAmountText to MYR at '
+                'today\'s rate ($rate).',
+              ),
+            ),
+          );
+        }
       }
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -275,7 +297,12 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       firstDate: DateTime(2000),
       lastDate: DateTime.now(),
     );
-    if (picked != null) setState(() => _selectedDate = picked);
+    if (picked != null) {
+      setState(() {
+        _selectedDate = picked;
+        _dateMissing = false;
+      });
+    }
   }
 
   Future<void> _pickTransactionCurrency() async {
@@ -648,7 +675,13 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   borderRadius: BorderRadius.circular(12),
                   onTap: _pickDate,
                   child: InputDecorator(
-                    decoration: const InputDecoration(labelText: 'Date'),
+                    decoration: InputDecoration(
+                      labelText: 'Date',
+                      helperText: _dateMissing
+                          ? 'No date found — please check'
+                          : null,
+                      helperStyle: TextStyle(color: scheme.error),
+                    ),
                     child: Text(
                       '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}',
                     ),
@@ -725,6 +758,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 if (_errorMessage != null) ...[
                   const SizedBox(height: 16),
                   Text(_errorMessage!, style: TextStyle(color: scheme.error)),
+                ],
+                if (!_isIncome) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'AI-suggested category — not financial advice.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
                 ],
                 const SizedBox(height: 24),
                 FilledButton(

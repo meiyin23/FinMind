@@ -38,7 +38,7 @@ def suggest_category(merchant_name: str) -> str:
     return "others"
 
 
-def suggest_category_ai(merchant_name: str) -> str:
+def suggest_category_ai(merchant_name: str) -> tuple[str, bool]:
     try:
         response = _client.chat.completions.create(
             model=settings.openai_model,
@@ -54,10 +54,10 @@ def suggest_category_ai(merchant_name: str) -> str:
         )
         category = (response.choices[0].message.content or "").strip().lower()
         if category in VALID_CATEGORIES:
-            return category
+            return category, False
     except Exception:
         pass
-    return suggest_category(merchant_name)
+    return suggest_category(merchant_name), True
 
 
 def structure_receipt(ocr_text: str) -> dict:
@@ -77,7 +77,8 @@ def structure_receipt(ocr_text: str) -> dict:
         "in the document's own currency, not converted); the 3-letter ISO 4217 currency code "
         "for that amount (e.g. MYR, USD, SGD — if no currency symbol or code is shown anywhere, "
         "assume MYR, since this is a Malaysian receipt-scanning app); the transaction date "
-        "(YYYY-MM-DD, use today only if genuinely no date appears in the text). Numeric "
+        "(YYYY-MM-DD; return an empty string if no date genuinely appears anywhere in the "
+        "text — never guess or substitute today's date). Numeric "
         "slash/dash-separated dates are ambiguous between DD/MM/YYYY (used in Malaysia and "
         "most of the world) and MM/DD/YYYY (used in the US): if either number is greater than "
         "12, that one is unambiguously the day. If both are 12 or less, infer the convention "
