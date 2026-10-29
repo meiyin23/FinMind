@@ -63,13 +63,15 @@ def suggest_category_ai(merchant_name: str) -> tuple[str, bool]:
 def structure_receipt(ocr_text: str) -> dict:
     prompt = (
         "You will be given OCR text extracted from a photo. First decide whether this text is "
-        "genuinely from a document proving a payment or expense was made — either a "
-        "traditional receipt/invoice/proof-of-purchase (showing a merchant/seller and a total "
-        "amount paid or due), or a payment/fund-transfer confirmation (e.g. a bank transfer, "
-        "DuitNow, or e-wallet payment screen showing a receiver and an amount transferred or "
-        "paid) — not a random photo, screenshot, document, or message that happens to contain "
-        "some text and numbers. Set is_receipt to false for anything that isn't actually one "
-        "of these.\n\n"
+        "genuinely from a document proving a payment or expense was made — a traditional "
+        "receipt/invoice/proof-of-purchase (showing a merchant/seller and a total amount paid "
+        "or due); a payment/fund-transfer confirmation (e.g. a bank transfer, DuitNow, or "
+        "e-wallet payment screen showing a receiver and an amount transferred or paid); or an "
+        "e-commerce order summary/order details screen (e.g. Shopee, Lazada, or a similar "
+        "app's order tracking page) showing a seller/merchant name and an order total, even if "
+        "delivery is still pending or the order could still be canceled — not a random photo, "
+        "screenshot, document, or message that happens to contain some text and numbers. Set "
+        "is_receipt to false for anything that isn't actually one of these.\n\n"
         "If it is valid, only use numbers, dates, and names that literally appear in the text "
         "below — never invent or calculate a value that isn't explicitly present. Extract: the "
         "merchant name (for a payment/transfer confirmation, use the receiver/recipient's name "
@@ -112,12 +114,15 @@ def structure_receipt_items(ocr_text: str) -> dict:
     split (FR-06j/k): extracts individual line items instead of a single
     category, so each item can be assigned to a different group member."""
     prompt = (
-        "You will be given OCR text extracted from a photo of a receipt or invoice, for a "
-        "group expense that will be split item-by-item among several people. First decide "
-        "whether this text is genuinely from a receipt or invoice (showing a merchant/seller, "
-        "individual line items, and a total amount) — not a random photo, screenshot, "
-        "document, or message. Set is_receipt to false for anything that isn't actually a "
-        "receipt or invoice with itemized line items.\n\n"
+        "You will be given OCR text extracted from a photo of a receipt, invoice, or "
+        "e-commerce order screen, for a group expense that will be split item-by-item among "
+        "several people. First decide whether this text is genuinely from one of these: a "
+        "receipt or invoice (showing a merchant/seller, individual line items, and a total "
+        "amount), or an e-commerce order summary/order details screen (e.g. Shopee, Lazada, "
+        "or a similar app's order tracking page) showing a seller/merchant name, line items, "
+        "and an order total, even if delivery is still pending or the order could still be "
+        "canceled — not a random photo, screenshot, document, or message. Set is_receipt to "
+        "false for anything that isn't actually one of these with itemized line items.\n\n"
         "If it is valid, only use numbers and names that literally appear in the text below — "
         "never invent or calculate a value that isn't explicitly present, with one exception: "
         "if a line shows a quantity greater than 1 for a single item (e.g. \"x2\", \"2x\", a "
@@ -319,8 +324,9 @@ def generate_forecast_explanation(
         f"- Risk level: {risk_level}\n"
         f"{attribution}"
         f"{note}\n"
-        "Respond with a single plain-text sentence only — no JSON, no markdown, no "
-        "numbers repeated from above."
+        "Respond in the same language the user's question was written in. Respond "
+        "with a single plain-text sentence only — no JSON, no markdown, no numbers "
+        "repeated from above."
     )
     response = _client.chat.completions.create(
         model=settings.openai_model,
@@ -379,8 +385,9 @@ def generate_estimated_price_explanation(
         f"- Risk level: {risk_level}\n"
         f"{attribution}"
         f"{note}\n"
-        "Respond with a single plain-text sentence only — no JSON, no markdown, no "
-        "numbers repeated from above."
+        "Respond in the same language the user's question was written in. Respond "
+        "with a single plain-text sentence only — no JSON, no markdown, no numbers "
+        "repeated from above."
     )
     response = _client.chat.completions.create(
         model=settings.openai_model,
@@ -415,7 +422,8 @@ def generate_stats_explanation(
         "different form — just answer their question directly in ONE short, "
         "plain-language sentence (max ~20 words), making clear this is a per-"
         "transaction average.\n\n"
-        "Respond with a single plain-text sentence only — no JSON, no markdown."
+        "Respond in the same language the user's question was written in. Respond "
+        "with a single plain-text sentence only — no JSON, no markdown."
     )
     response = _client.chat.completions.create(
         model=settings.openai_model,
@@ -456,7 +464,8 @@ def generate_advice_response(
         "advice that could apply to anyone. If they're over budget, lean toward "
         "low-cost or no-cost suggestions. Keep it to 1-2 short sentences. Do not "
         "invent specific prices or claim to know what food/items they have.\n\n"
-        "Respond with plain text only — no JSON, no markdown."
+        "Respond in the same language the user's question was written in. Respond "
+        "with plain text only — no JSON, no markdown."
     )
     response = _client.chat.completions.create(
         model=settings.openai_model,
@@ -493,8 +502,9 @@ def generate_headroom_explanation(
         f"- Days left in the month: {days_remaining}\n"
         f"- Safe daily spending allowance: {currency} {daily_allowance:.2f}/day\n"
         f"- Risk level: {risk_level}\n\n"
-        "Respond with a single plain-text sentence only — no JSON, no markdown, no "
-        "numbers repeated from above."
+        "Respond in the same language the user's question was written in. Respond "
+        "with a single plain-text sentence only — no JSON, no markdown, no numbers "
+        "repeated from above."
     )
     response = _client.chat.completions.create(
         model=settings.openai_model,
