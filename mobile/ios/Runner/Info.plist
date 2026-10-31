@@ -18,6 +18,14 @@
 			<key>CFBundleURLName</key>
 			<string>com.finmind.join</string>
 		</dict>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.337028333564-mlo2k1u8u0dkrulqp5p0tp7ugiaejipl</string>
+			</array>
+			<key>CFBundleURLName</key>
+			<string>com.finmind.google</string>
+		</dict>
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>

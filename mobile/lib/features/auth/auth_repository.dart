@@ -1,8 +1,18 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../core/api_client.dart';
+
+class EmailNotVerifiedException implements Exception {
+  final String message;
+  const EmailNotVerifiedException([
+    this.message =
+        'Please verify your email before logging in. We\'ve sent a new '
+        'verification link to your inbox.',
+  ]);
+}
 
 /// Thin wrapper around FirebaseAuth (FR-01a/b/c: register, log in, reset
 /// password, all via email/password). Session persistence across app
@@ -11,6 +21,7 @@ import '../../core/api_client.dart';
 class AuthRepository {
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
+  static bool _googleSignInInitialized = false;
   AuthRepository({FirebaseAuth? auth, FirebaseFirestore? firestore})
     : _auth = auth ?? FirebaseAuth.instance,
       _firestore = firestore ?? FirebaseFirestore.instance;
@@ -31,22 +42,74 @@ class AuthRepository {
       password: password,
     );
     await credential.user?.updateDisplayName(fullName);
+    await credential.user?.sendEmailVerification();
     await _firestore.collection('users').doc(credential.user!.uid).set({
       'userID': credential.user!.uid,
       'email': email,
       'fullName': fullName,
       'profileImageURL': null,
+      'emailVerificationRequired': true,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
+    await _auth.signOut();
     return credential;
   }
 
+  /// Blocks sign-in for accounts created after email verification became
+  /// mandatory (flagged via `emailVerificationRequired` on the user doc)
+  /// until they've clicked the link in their verification email. Accounts
+  /// that existed before this requirement are grandfathered in and skip
+  /// this check entirely.
   Future<UserCredential> signIn({
     required String email,
     required String password,
-  }) {
-    return _auth.signInWithEmailAndPassword(email: email, password: password);
+  }) async {
+    final credential = await _auth.signInWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
+    final user = credential.user!;
+    await user.reload();
+    final refreshed = _auth.currentUser!;
+    if (!refreshed.emailVerified) {
+      final doc = await _firestore.collection('users').doc(refreshed.uid).get();
+      final requiresVerification =
+          doc.data()?['emailVerificationRequired'] as bool? ?? false;
+      if (requiresVerification) {
+        await refreshed.sendEmailVerification();
+        await _auth.signOut();
+        throw const EmailNotVerifiedException();
+      }
+    }
+    return credential;
+  }
+
+  Future<UserCredential> signInWithGoogle() async {
+    if (!_googleSignInInitialized) {
+      await GoogleSignIn.instance.initialize();
+      _googleSignInInitialized = true;
+    }
+    final account = await GoogleSignIn.instance.authenticate();
+    final idToken = account.authentication.idToken;
+    if (idToken == null) {
+      throw StateError('Google sign-in did not return an ID token.');
+    }
+    final credential = GoogleAuthProvider.credential(idToken: idToken);
+    final userCredential = await _auth.signInWithCredential(credential);
+    final user = userCredential.user;
+    if (user != null &&
+        (userCredential.additionalUserInfo?.isNewUser ?? false)) {
+      await _firestore.collection('users').doc(user.uid).set({
+        'userID': user.uid,
+        'email': user.email,
+        'fullName': user.displayName ?? '',
+        'profileImageURL': user.photoURL,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+    return userCredential;
   }
 
   Future<void> signOut() => _auth.signOut();
@@ -56,7 +119,8 @@ class AuthRepository {
   }
 
   Stream<bool> budgetWarningAlertsEnabled() {
-    final uid = _auth.currentUser!.uid;
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return Stream.value(true);
     return _firestore
         .collection('users')
         .doc(uid)

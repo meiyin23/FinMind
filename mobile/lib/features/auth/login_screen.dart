@@ -1,18 +1,20 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/dialogs.dart';
 import '../../core/segmented_toggle.dart';
 import 'auth_repository.dart';
 
 /// FR-01a/b/c: register a new account / log in / reset password, all via
 /// email + password. Follows the CP1 prototype layout (Fig 3.33): logo +
 /// tagline, Log In/Sign Up toggle, underlined fields, password hint,
-/// Terms/Privacy checkbox on Sign Up, and a "continue with" Google/Apple
-/// row. The Google/Apple buttons and Terms/Privacy links are visual only —
-/// FR-01 only specifies email/password, and there's no real policy content
-/// yet, so both show a placeholder message instead of pretending to work.
+/// Terms/Privacy checkbox on Sign Up, and a "continue with" Google row.
+/// The Terms/Privacy links are visual only — FR-01 only specifies
+/// email/password, and there's no real policy content yet, so they show a
+/// placeholder message instead of pretending to work.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -71,18 +73,34 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     try {
       if (_isSignUp) {
+        final email = _emailController.text.trim();
         await _authRepository.signUp(
-          email: _emailController.text.trim(),
+          email: email,
           password: _passwordController.text,
           fullName: _nameController.text.trim(),
         );
+        if (!mounted) return;
+        await showMessageDialog(
+          context,
+          title: 'Verify your email',
+          message:
+              'We\'ve sent a verification link to $email. Please verify '
+              'your email, then log in below.',
+        );
+        if (!mounted) return;
+        setState(() {
+          _isSignUp = false;
+          _passwordController.clear();
+        });
       } else {
         await _authRepository.signIn(
           email: _emailController.text.trim(),
           password: _passwordController.text,
         );
+        // On success, AuthGate's authStateChanges listener navigates on for us.
       }
-      // On success, AuthGate's authStateChanges listener navigates on for us.
+    } on EmailNotVerifiedException catch (e) {
+      setState(() => _errorMessage = e.message);
     } on FirebaseAuthException catch (e) {
       setState(() => _errorMessage = _friendlyAuthError(e));
     } finally {
@@ -107,6 +125,27 @@ class _LoginScreenState extends State<LoginScreen> {
       );
     } on FirebaseAuthException catch (e) {
       setState(() => _errorMessage = _friendlyAuthError(e));
+    }
+  }
+
+  Future<void> _signInWithGoogle() async {
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+    try {
+      await _authRepository.signInWithGoogle();
+      // On success, AuthGate's authStateChanges listener navigates on for us.
+    } on GoogleSignInException catch (e) {
+      if (e.code != GoogleSignInExceptionCode.canceled) {
+        setState(
+          () => _errorMessage = 'Google sign-in failed. Please try again.',
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      setState(() => _errorMessage = _friendlyAuthError(e));
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
@@ -297,30 +336,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 24),
                       _OrDivider(scheme: scheme),
                       const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _SocialButton(
-                              icon: const Icon(
-                                Icons.g_mobiledata_rounded,
-                                size: 26,
-                              ),
-                              label: 'Google',
-                              onPressed: () =>
-                                  _showComingSoon('Google sign-in'),
-                              scheme: scheme,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _SocialButton(
-                              icon: const Icon(Icons.apple_rounded, size: 20),
-                              label: 'Apple',
-                              onPressed: () => _showComingSoon('Apple sign-in'),
-                              scheme: scheme,
-                            ),
-                          ),
-                        ],
+                      _SocialButton(
+                        icon: const Icon(Icons.g_mobiledata_rounded, size: 26),
+                        label: 'Google',
+                        onPressed: _isSubmitting ? null : _signInWithGoogle,
+                        scheme: scheme,
                       ),
                       const SizedBox(height: 16),
                     ],
@@ -422,7 +442,7 @@ class _TermsCheckbox extends StatelessWidget {
 class _SocialButton extends StatelessWidget {
   final Widget icon;
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final ColorScheme scheme;
   const _SocialButton({
     required this.icon,

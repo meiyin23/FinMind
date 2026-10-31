@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 
@@ -47,20 +48,20 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
 
   Future<void> _markAllPaid(List<SettlementTransfer> transfers) async {
     if (_isMarking || transfers.isEmpty) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showCupertinoDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => CupertinoAlertDialog(
         title: const Text('Settle entire trip?'),
         content: Text(
           'This marks all ${transfers.length} transfer${transfers.length == 1 ? '' : 's'} '
           'below as paid.',
         ),
         actions: [
-          TextButton(
+          CupertinoDialogAction(
             onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          CupertinoDialogAction(
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Settle All'),
           ),
@@ -82,20 +83,21 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
 
   Future<void> _unsettle(SettlementTransactionModel settlement) async {
     if (_isMarking) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showCupertinoDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => CupertinoAlertDialog(
         title: const Text('Undo this settlement?'),
         content: const Text(
           'This transfer will move back to unpaid and count toward the '
           'balances again.',
         ),
         actions: [
-          TextButton(
+          CupertinoDialogAction(
             onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          CupertinoDialogAction(
+            isDestructiveAction: true,
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Undo'),
           ),

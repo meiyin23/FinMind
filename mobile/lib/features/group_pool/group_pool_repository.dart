@@ -117,7 +117,7 @@ class GroupPoolRepository {
 
   GroupPoolRepository({FirebaseFirestore? firestore, String? uid})
     : _firestore = firestore ?? FirebaseFirestore.instance,
-      _uid = uid ?? FirebaseAuth.instance.currentUser!.uid;
+      _uid = uid ?? FirebaseAuth.instance.currentUser?.uid ?? '';
 
   Stream<List<GroupModel>> myGroups() {
     return _firestore

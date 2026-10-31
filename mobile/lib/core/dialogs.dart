@@ -1,17 +1,17 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 
 Future<void> showMessageDialog(
   BuildContext context, {
   required String title,
   required String message,
 }) {
-  return showDialog<void>(
+  return showCupertinoDialog<void>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => CupertinoAlertDialog(
       title: Text(title),
       content: Text(message),
       actions: [
-        FilledButton(
+        CupertinoDialogAction(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('OK'),
         ),

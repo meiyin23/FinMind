@@ -18,7 +18,7 @@ class FinanceRepository {
 
   FinanceRepository({FirebaseFirestore? firestore, String? uid})
     : _firestore = firestore ?? FirebaseFirestore.instance,
-      _uid = uid ?? FirebaseAuth.instance.currentUser!.uid;
+      _uid = uid ?? FirebaseAuth.instance.currentUser?.uid ?? '';
 
   /// The current month's budget document, or null if the user hasn't set
   /// one yet (FR-04a).

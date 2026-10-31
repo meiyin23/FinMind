@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
@@ -316,25 +317,25 @@ class _DashboardHero extends StatelessWidget {
 
   Future<void> _promptSetBudget(BuildContext context) async {
     final controller = TextEditingController();
-    final result = await showDialog<double>(
+    final result = await showCupertinoDialog<double>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => CupertinoAlertDialog(
         title: const Text('Set monthly budget'),
-        content: TextField(
-          controller: controller,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Budget limit (RM)',
-            hintText: 'e.g. 900',
+        content: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: CupertinoTextField(
+            controller: controller,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            autofocus: true,
+            placeholder: 'Budget limit (RM), e.g. 900',
           ),
         ),
         actions: [
-          TextButton(
+          CupertinoDialogAction(
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          CupertinoDialogAction(
             onPressed: () {
               final value = double.tryParse(controller.text.trim());
               Navigator.pop(context, value);
