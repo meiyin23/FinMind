@@ -246,10 +246,16 @@ def extract_purchase_query(question: str, history: list[dict] | None = None) -> 
         "`category_hint` to that category name. Otherwise leave `category_hint` null "
         "(meaning overall spending, not one category).\n\n"
         "Always set `description` to a short label for what the question is about.\n\n"
+        "Also set `language` to the name of the language the question itself is "
+        'written in (e.g. "English", "Chinese", "Malay", "Spanish") — this is the '
+        "language any reply to the user should be written in. Judge this from the "
+        "question's own words, not from the currency mentioned or any other "
+        "contextual clue.\n\n"
         f"Question: {question}\n\n"
         'Respond with JSON only: {"intent": str, "amount": number_or_null, '
         '"description": str, "estimated_min": number_or_null, '
-        '"estimated_max": number_or_null, "category_hint": str_or_null}'
+        '"estimated_max": number_or_null, "category_hint": str_or_null, '
+        '"language": str}'
     )
     response = _client.chat.completions.create(
         model=settings.openai_model,
@@ -293,6 +299,7 @@ def generate_forecast_explanation(
     risk_level: str,
     currency: str,
     insufficient_history: bool,
+    language: str,
 ) -> str:
     """Generates a plain-language explanation of an already-computed forecast
     result (FR-05d). The figures are computed deterministically by
@@ -324,7 +331,7 @@ def generate_forecast_explanation(
         f"- Risk level: {risk_level}\n"
         f"{attribution}"
         f"{note}\n"
-        "Respond in the same language the user's question was written in. Respond "
+        f"Respond in {language}, the language the question above was written in. Respond "
         "with a single plain-text sentence only — no JSON, no markdown, no numbers "
         "repeated from above."
     )
@@ -349,6 +356,7 @@ def generate_estimated_price_explanation(
     risk_level: str,
     currency: str,
     insufficient_history: bool,
+    language: str,
 ) -> str:
     """Generates a plain-language explanation when no price was stated but
     a typical price range was estimated for a named item (e.g. "can I
@@ -385,7 +393,7 @@ def generate_estimated_price_explanation(
         f"- Risk level: {risk_level}\n"
         f"{attribution}"
         f"{note}\n"
-        "Respond in the same language the user's question was written in. Respond "
+        f"Respond in {language}, the language the question above was written in. Respond "
         "with a single plain-text sentence only — no JSON, no markdown, no numbers "
         "repeated from above."
     )
@@ -405,6 +413,7 @@ def generate_stats_explanation(
     transaction_count: int,
     window_days: int,
     currency: str,
+    language: str,
 ) -> str:
     """Generates a plain-language answer to a factual question about the
     user's own past spending (e.g. "what's my average spending per meal?").
@@ -422,7 +431,7 @@ def generate_stats_explanation(
         "different form — just answer their question directly in ONE short, "
         "plain-language sentence (max ~20 words), making clear this is a per-"
         "transaction average.\n\n"
-        "Respond in the same language the user's question was written in. Respond "
+        f"Respond in {language}, the language the question above was written in. Respond "
         "with a single plain-text sentence only — no JSON, no markdown."
     )
     response = _client.chat.completions.create(
@@ -441,6 +450,7 @@ def generate_advice_response(
     days_remaining: int,
     risk_level: str,
     currency: str,
+    language: str,
 ) -> str:
     """Generates a conversational suggestion/recommendation (e.g. "what can
     I eat on my budget?", "any tips to save money?"). Grounded in the user's
@@ -464,7 +474,7 @@ def generate_advice_response(
         "advice that could apply to anyone. If they're over budget, lean toward "
         "low-cost or no-cost suggestions. Keep it to 1-2 short sentences. Do not "
         "invent specific prices or claim to know what food/items they have.\n\n"
-        "Respond in the same language the user's question was written in. Respond "
+        f"Respond in {language}, the language the question above was written in. Respond "
         "with plain text only — no JSON, no markdown."
     )
     response = _client.chat.completions.create(
@@ -483,6 +493,7 @@ def generate_headroom_explanation(
     days_remaining: int,
     risk_level: str,
     currency: str,
+    language: str,
 ) -> str:
     """Generates a plain-language explanation for a question that didn't
     state a specific purchase amount (e.g. "how much can I still spend?").
@@ -502,7 +513,7 @@ def generate_headroom_explanation(
         f"- Days left in the month: {days_remaining}\n"
         f"- Safe daily spending allowance: {currency} {daily_allowance:.2f}/day\n"
         f"- Risk level: {risk_level}\n\n"
-        "Respond in the same language the user's question was written in. Respond "
+        f"Respond in {language}, the language the question above was written in. Respond "
         "with a single plain-text sentence only — no JSON, no markdown, no numbers "
         "repeated from above."
     )

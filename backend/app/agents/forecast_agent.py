@@ -117,7 +117,7 @@ def _remaining_and_daily_allowance(pace: dict) -> tuple[float, float]:
     return remaining_budget, daily_allowance
 
 
-def _handle_advice_query(db: Client, uid: str, now: datetime, question: str) -> dict:
+def _handle_advice_query(db: Client, uid: str, now: datetime, question: str, language: str) -> dict:
     pace = _compute_budget_pace(db, uid, now)
     remaining_budget, daily_allowance = _remaining_and_daily_allowance(pace)
     risk_level = _risk_level(pace["budget_limit"], remaining_budget)
@@ -130,6 +130,7 @@ def _handle_advice_query(db: Client, uid: str, now: datetime, question: str) -> 
             days_remaining=pace["days_remaining"],
             risk_level=risk_level,
             currency=pace["currency"],
+            language=language,
         )
     except Exception as e:
         raise ForecastUnavailableError("OpenAI is currently unavailable.") from e
@@ -154,7 +155,7 @@ def _handle_advice_query(db: Client, uid: str, now: datetime, question: str) -> 
     }
 
 
-def _handle_headroom_query(db: Client, uid: str, now: datetime, question: str) -> dict:
+def _handle_headroom_query(db: Client, uid: str, now: datetime, question: str, language: str) -> dict:
     pace = _compute_budget_pace(db, uid, now)
     remaining_budget, daily_allowance = _remaining_and_daily_allowance(pace)
     risk_level = _risk_level(pace["budget_limit"], remaining_budget)
@@ -167,6 +168,7 @@ def _handle_headroom_query(db: Client, uid: str, now: datetime, question: str) -
             days_remaining=pace["days_remaining"],
             risk_level=risk_level,
             currency=pace["currency"],
+            language=language,
         )
     except Exception as e:
         raise ForecastUnavailableError("OpenAI is currently unavailable.") from e
@@ -235,6 +237,7 @@ def _handle_stats_query(db: Client, uid: str, now: datetime, question: str, extr
                 transaction_count=transaction_count,
                 window_days=window_days,
                 currency=currency,
+                language=extracted.get("language", "English"),
             )
         except Exception as e:
             raise ForecastUnavailableError("OpenAI is currently unavailable.") from e
@@ -271,11 +274,13 @@ def query_forecast(
     except Exception as e:
         raise ForecastUnavailableError("OpenAI is currently unavailable.") from e
 
+    language = extracted.get("language", "English")
+
     intent = extracted.get("intent")
     if intent == "stats":
         return _handle_stats_query(db, uid, now, question, extracted)
     if intent == "advice":
-        return _handle_advice_query(db, uid, now, question)
+        return _handle_advice_query(db, uid, now, question, language)
 
     amount = extracted.get("amount")
     purchase_amount = float(amount) if amount is not None else None
@@ -286,7 +291,7 @@ def query_forecast(
     estimated_price_high = float(estimated_max) if estimated_max is not None else None
 
     if purchase_amount is None and estimated_price_high is None:
-        return _handle_headroom_query(db, uid, now, question)
+        return _handle_headroom_query(db, uid, now, question, language)
 
     pace = _compute_budget_pace(db, uid, now)
     budget_limit = pace["budget_limit"]
@@ -325,6 +330,7 @@ def query_forecast(
                 risk_level=risk_level,
                 currency=currency,
                 insufficient_history=insufficient_history,
+                language=language,
             )
         else:
             explanation = openai_service.generate_estimated_price_explanation(
@@ -339,6 +345,7 @@ def query_forecast(
                 risk_level=risk_level,
                 currency=currency,
                 insufficient_history=insufficient_history,
+                language=language,
             )
     except Exception as e:
         raise ForecastUnavailableError("OpenAI is currently unavailable.") from e
