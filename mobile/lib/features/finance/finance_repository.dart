@@ -62,6 +62,59 @@ class FinanceRepository {
         .map((snap) => snap.docs.map(TransactionModel.fromDoc).toList());
   }
 
+  /// A given month's budget document, or null if none was set for it.
+  Stream<BudgetModel?> budgetForMonth(int year, int month) {
+    return _firestore
+        .collection('budgets')
+        .where('userID', isEqualTo: _uid)
+        .where('budgetMonth', isEqualTo: month)
+        .where('budgetYear', isEqualTo: year)
+        .limit(1)
+        .snapshots()
+        .map(
+          (snap) =>
+              snap.docs.isEmpty ? null : BudgetModel.fromDoc(snap.docs.first),
+        );
+  }
+
+  /// All of a given month's transactions, newest first — same shape as
+  /// [currentMonthTransactions] but for any month, so past months can be
+  /// browsed on the Dashboard and Spending Trend screens.
+  Stream<List<TransactionModel>> transactionsForMonth(int year, int month) {
+    final startOfMonth = DateTime(year, month, 1);
+    final startOfNextMonth = DateTime(year, month + 1, 1);
+    return _firestore
+        .collection('transactions')
+        .where('userID', isEqualTo: _uid)
+        .where(
+          'transactionDate',
+          isGreaterThanOrEqualTo: Timestamp.fromDate(startOfMonth),
+        )
+        .where(
+          'transactionDate',
+          isLessThan: Timestamp.fromDate(startOfNextMonth),
+        )
+        .orderBy('transactionDate', descending: true)
+        .snapshots()
+        .map((snap) => snap.docs.map(TransactionModel.fromDoc).toList());
+  }
+
+  /// The first day of the earliest month that has any transaction, or null
+  /// if the account has none — used to bound how far back month navigation
+  /// can go on the Dashboard and Spending Trend screens.
+  Future<DateTime?> earliestTransactionMonth() async {
+    final snap = await _firestore
+        .collection('transactions')
+        .where('userID', isEqualTo: _uid)
+        .orderBy('transactionDate')
+        .limit(1)
+        .get();
+    if (snap.docs.isEmpty) return null;
+    final date = (snap.docs.first.data()['transactionDate'] as Timestamp)
+        .toDate();
+    return DateTime(date.year, date.month, 1);
+  }
+
   Stream<List<TransactionModel>> transactionsFrom(DateTime start) {
     return _firestore
         .collection('transactions')

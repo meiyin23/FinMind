@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/currency.dart';
+import '../../core/semantic_colors.dart';
 import '../../core/tap_scale.dart';
 import 'forecast_repository.dart';
 
@@ -319,7 +320,7 @@ class _ForecastResultCard extends StatelessWidget {
   (Color, String) _riskStyle() {
     switch (result.riskLevel) {
       case RiskLevel.safe:
-        return (scheme.primary, 'Safe');
+        return (incomeColor, 'Safe');
       case RiskLevel.caution:
         return (const Color(0xFFE0A25C), 'Caution');
       case RiskLevel.overBudget:

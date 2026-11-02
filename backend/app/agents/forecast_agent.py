@@ -6,6 +6,12 @@ from app.services import openai_service
 
 MIN_HISTORY_DAYS = 30
 SAFE_THRESHOLD_RATIO = 0.2
+# FinMind's transaction dates are anchored to the user's local calendar day
+# (the mobile app stores local midnight via Timestamp.fromDate()), so month
+# boundaries must be computed in that same local timezone — not UTC, which
+# can be up to a day behind and wrongly exclude transactions dated in the
+# first few hours of a new local day/month.
+MYT = timezone(timedelta(hours=8))
 
 
 class ForecastUnavailableError(Exception):
@@ -267,7 +273,7 @@ def _handle_stats_query(db: Client, uid: str, now: datetime, question: str, extr
 def query_forecast(
     db: Client, uid: str, question: str, history: list[dict] | None = None
 ) -> dict:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(MYT)
 
     try:
         extracted = openai_service.extract_purchase_query(question, history)

@@ -1,6 +1,9 @@
+import logging
 import re
 
 from app.services import currency_service, openai_service, vision_service
+
+logger = logging.getLogger(__name__)
 
 
 class ReceiptUnreadableError(Exception):
@@ -37,12 +40,18 @@ def process_receipt(image_bytes: bytes, target_currency: str = "MYR") -> dict:
     try:
         draft = openai_service.structure_receipt(text)
     except Exception:
+        logger.exception("structure_receipt failed, falling back")
         return _fallback_draft(text, target_currency)
 
     if not draft.get("is_receipt", True):
         raise NotAReceiptError("This doesn't look like a receipt or invoice")
 
     if not _amount_is_grounded(draft.get("amount", 0), text):
+        logger.warning(
+            "Amount %s not grounded in OCR text, falling back. OCR text: %r",
+            draft.get("amount"),
+            text[:500],
+        )
         return _fallback_draft(text, target_currency)
 
     draft["used_fallback"] = False

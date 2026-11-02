@@ -1,7 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../core/animated_counter.dart';
 import '../../core/app_theme.dart';
@@ -17,18 +16,24 @@ import 'models.dart';
 import 'spending_trend_screen.dart';
 import 'transaction_tile.dart';
 
-/// Base delay + stagger step for the entrance animation of each Dashboard
-/// section, so the cascade reads top-to-bottom rather than all sections
-/// fading in simultaneously.
-const _staggerStep = Duration(milliseconds: 70);
-
 extension _Reveal on Widget {
-  Widget revealed(int index) {
-    return animate(delay: _staggerStep * index)
-        .fadeIn(duration: 360.ms, curve: Curves.easeOut)
-        .slideY(begin: 0.08, end: 0, duration: 360.ms, curve: Curves.easeOut);
-  }
+  Widget revealed(int index) => this;
 }
+
+const _monthNames = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 
 /// Personal Finance Module — Dashboard (CP1 §3.6.11.2, Fig 3.34). Reworked
 /// visually to match the app's established dark/light theme rather than a
@@ -36,13 +41,66 @@ extension _Reveal on Widget {
 /// computed live from this month's Firestore data — there's no stored
 /// aggregate to trust yet, since the Finance Agent's transaction-write
 /// endpoints (which would maintain Budget.spentAmount) aren't built.
-class DashboardScreen extends StatelessWidget {
+class DashboardScreen extends StatefulWidget {
   final VoidCallback? onSeeAllTransactions;
   const DashboardScreen({super.key, this.onSeeAllTransactions});
 
   @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  final _repository = FinanceRepository();
+  late DateTime _selectedMonth = _firstOfMonth(DateTime.now());
+  DateTime? _earliestMonth;
+
+  static DateTime _firstOfMonth(DateTime d) => DateTime(d.year, d.month, 1);
+
+  String get _selectedMonthLabel =>
+      '${_monthNames[_selectedMonth.month - 1]} ${_selectedMonth.year}';
+
+  @override
+  void initState() {
+    super.initState();
+    _repository.earliestTransactionMonth().then((month) {
+      if (mounted) setState(() => _earliestMonth = month);
+    });
+  }
+
+  bool get _isCurrentMonth =>
+      _selectedMonth == _firstOfMonth(DateTime.now());
+
+  bool get _canGoPrev {
+    final earliest = _earliestMonth;
+    if (earliest == null) return false;
+    return _selectedMonth.isAfter(earliest);
+  }
+
+  bool get _canGoNext => !_isCurrentMonth;
+
+  void _goToPrevMonth() {
+    setState(
+      () => _selectedMonth = DateTime(
+        _selectedMonth.year,
+        _selectedMonth.month - 1,
+        1,
+      ),
+    );
+  }
+
+  void _goToNextMonth() {
+    setState(
+      () => _selectedMonth = DateTime(
+        _selectedMonth.year,
+        _selectedMonth.month + 1,
+        1,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final repository = FinanceRepository();
+    final repository = _repository;
     final user = FirebaseAuth.instance.currentUser;
     final scheme = Theme.of(context).colorScheme;
 
@@ -52,10 +110,16 @@ class DashboardScreen extends StatelessWidget {
           const _AmbientGlow(),
           SafeArea(
             child: StreamBuilder<BudgetModel?>(
-              stream: repository.currentMonthBudget(),
+              stream: repository.budgetForMonth(
+                _selectedMonth.year,
+                _selectedMonth.month,
+              ),
               builder: (context, budgetSnap) {
                 return StreamBuilder<List<TransactionModel>>(
-                  stream: repository.currentMonthTransactions(),
+                  stream: repository.transactionsForMonth(
+                    _selectedMonth.year,
+                    _selectedMonth.month,
+                  ),
                   builder: (context, txSnap) {
                     final budget = budgetSnap.data;
                     final transactions =
@@ -119,11 +183,19 @@ class DashboardScreen extends StatelessWidget {
                               categoryTotals: categoryTotals,
                               income: totalIncome,
                               netCashFlow: netCashFlow,
+                              selectedMonth: _selectedMonth,
+                              isCurrentMonth: _isCurrentMonth,
+                              canGoPrev: _canGoPrev,
+                              canGoNext: _canGoNext,
+                              onPrevMonth: _goToPrevMonth,
+                              onNextMonth: _goToNextMonth,
                             ).revealed(step++),
                             const SizedBox(height: 24),
                             if (topCategories.isNotEmpty) ...[
                               _SectionTitle(
-                                'Top categories this month',
+                                _isCurrentMonth
+                                    ? 'Top categories this month'
+                                    : 'Top categories in $_selectedMonthLabel',
                                 scheme: scheme,
                               ),
                               const SizedBox(height: 12),
@@ -142,13 +214,15 @@ class DashboardScreen extends StatelessWidget {
                               const SizedBox(height: 28),
                             ],
                             _SectionTitle(
-                              'Recent transactions',
+                              _isCurrentMonth
+                                  ? 'Recent transactions'
+                                  : 'Transactions in $_selectedMonthLabel',
                               scheme: scheme,
-                              showLivePulse: true,
+                              showLivePulse: _isCurrentMonth,
                               trailing: transactions.isEmpty
                                   ? null
                                   : TextButton(
-                                      onPressed: onSeeAllTransactions,
+                                      onPressed: widget.onSeeAllTransactions,
                                       child: const Text('See all'),
                                     ),
                             ),
@@ -305,6 +379,12 @@ class _DashboardHero extends StatelessWidget {
   final Map<ExpenseCategory, double> categoryTotals;
   final double income;
   final double netCashFlow;
+  final DateTime selectedMonth;
+  final bool isCurrentMonth;
+  final bool canGoPrev;
+  final bool canGoNext;
+  final VoidCallback onPrevMonth;
+  final VoidCallback onNextMonth;
   const _DashboardHero({
     required this.scheme,
     required this.repository,
@@ -313,6 +393,12 @@ class _DashboardHero extends StatelessWidget {
     required this.categoryTotals,
     required this.income,
     required this.netCashFlow,
+    required this.selectedMonth,
+    required this.isCurrentMonth,
+    required this.canGoPrev,
+    required this.canGoNext,
+    required this.onPrevMonth,
+    required this.onNextMonth,
   });
 
   Future<void> _promptSetBudget(BuildContext context) async {
@@ -380,9 +466,20 @@ class _DashboardHero extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _MonthNav(
+            label:
+                '${_monthNames[selectedMonth.month - 1]} ${selectedMonth.year}',
+            foregroundColor: cardFg,
+            canGoPrev: canGoPrev,
+            canGoNext: canGoNext,
+            onPrevMonth: onPrevMonth,
+            onNextMonth: onNextMonth,
+          ),
+          const SizedBox(height: 10),
           if (budget == null)
             _HeroSetBudgetPrompt(
               foregroundColor: cardFg,
+              isCurrentMonth: isCurrentMonth,
               onTap: () => _promptSetBudget(context),
             )
           else
@@ -393,6 +490,7 @@ class _DashboardHero extends StatelessWidget {
               scheme: scheme,
               symbol: symbol,
               foregroundColor: cardFg,
+              isCurrentMonth: isCurrentMonth,
             ),
           const SizedBox(height: 18),
           Row(
@@ -428,9 +526,11 @@ class _DashboardHero extends StatelessWidget {
 
 class _HeroSetBudgetPrompt extends StatelessWidget {
   final Color foregroundColor;
+  final bool isCurrentMonth;
   final VoidCallback onTap;
   const _HeroSetBudgetPrompt({
     required this.foregroundColor,
+    required this.isCurrentMonth,
     required this.onTap,
   });
 
@@ -448,19 +548,95 @@ class _HeroSetBudgetPrompt extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              "You haven't set a budget for this month yet",
+              isCurrentMonth
+                  ? "You haven't set a budget for this month yet"
+                  : 'No budget was set for this month',
               style: TextStyle(
                 color: foregroundColor,
                 fontWeight: FontWeight.w600,
               ),
             ),
           ),
-          TextButton(
-            onPressed: onTap,
-            style: TextButton.styleFrom(foregroundColor: foregroundColor),
-            child: const Text('Set'),
-          ),
+          if (isCurrentMonth)
+            TextButton(
+              onPressed: onTap,
+              style: TextButton.styleFrom(foregroundColor: foregroundColor),
+              child: const Text('Set'),
+            ),
         ],
+      ),
+    );
+  }
+}
+
+class _MonthNav extends StatelessWidget {
+  final String label;
+  final Color foregroundColor;
+  final bool canGoPrev;
+  final bool canGoNext;
+  final VoidCallback onPrevMonth;
+  final VoidCallback onNextMonth;
+  const _MonthNav({
+    required this.label,
+    required this.foregroundColor,
+    required this.canGoPrev,
+    required this.canGoNext,
+    required this.onPrevMonth,
+    required this.onNextMonth,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        _MonthNavButton(
+          icon: Icons.chevron_left_rounded,
+          color: foregroundColor,
+          onPressed: canGoPrev ? onPrevMonth : null,
+        ),
+        Expanded(
+          child: Center(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: foregroundColor,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+          ),
+        ),
+        _MonthNavButton(
+          icon: Icons.chevron_right_rounded,
+          color: foregroundColor,
+          onPressed: canGoNext ? onNextMonth : null,
+        ),
+      ],
+    );
+  }
+}
+
+class _MonthNavButton extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final VoidCallback? onPressed;
+  const _MonthNavButton({
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 32,
+      height: 32,
+      child: IconButton(
+        padding: EdgeInsets.zero,
+        onPressed: onPressed,
+        icon: Icon(icon, size: 20),
+        color: color,
+        disabledColor: color.withValues(alpha: 0.25),
       ),
     );
   }
@@ -473,6 +649,7 @@ class _HeroBudgetSection extends StatelessWidget {
   final ColorScheme scheme;
   final String symbol;
   final Color foregroundColor;
+  final bool isCurrentMonth;
   const _HeroBudgetSection({
     required this.budget,
     required this.spent,
@@ -480,6 +657,7 @@ class _HeroBudgetSection extends StatelessWidget {
     required this.scheme,
     required this.symbol,
     required this.foregroundColor,
+    required this.isCurrentMonth,
   });
 
   @override
@@ -514,7 +692,7 @@ class _HeroBudgetSection extends StatelessWidget {
             Row(
               children: [
                 Text(
-                  'SPENT THIS MONTH',
+                  isCurrentMonth ? 'SPENT THIS MONTH' : 'SPENT THAT MONTH',
                   style: TextStyle(
                     color: mutedForeground,
                     fontSize: 11,
@@ -861,14 +1039,14 @@ class _AmbientGlowState extends State<_AmbientGlow>
   @override
   Widget build(BuildContext context) {
     final color = Theme.of(context).colorScheme.primary;
-    return IgnorePointer(
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final t = Curves.easeInOut.transform(_controller.value);
-          return Positioned(
-            top: -160 + (t * 20),
-            right: -140,
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = Curves.easeInOut.transform(_controller.value);
+        return Positioned(
+          top: -160 + (t * 20),
+          right: -140,
+          child: IgnorePointer(
             child: Container(
               width: 340,
               height: 340,
@@ -882,9 +1060,9 @@ class _AmbientGlowState extends State<_AmbientGlow>
                 ),
               ),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }

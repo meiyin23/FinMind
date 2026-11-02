@@ -118,6 +118,8 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
     List<GroupMemberModel> members,
     List<SettlementTransfer> transfers,
     List<SettlementTransactionModel> paid,
+    List<GroupExpenseModel> expenses,
+    List<ExpenseSplitModel> splits,
   ) async {
     if (_isExporting) return;
     setState(() => _isExporting = true);
@@ -127,6 +129,8 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
         members: members,
         transfers: transfers,
         paid: paid,
+        expenses: expenses,
+        splits: splits,
       );
       await Printing.sharePdf(
         bytes: bytes,
@@ -234,7 +238,13 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                             OutlinedButton.icon(
                               onPressed: _isExporting
                                   ? null
-                                  : () => _exportPdf(members, transfers, paid),
+                                  : () => _exportPdf(
+                                      members,
+                                      transfers,
+                                      paid,
+                                      expenseSnap.data!,
+                                      splitSnap.data!,
+                                    ),
                               icon: _isExporting
                                   ? const SizedBox(
                                       width: 16,

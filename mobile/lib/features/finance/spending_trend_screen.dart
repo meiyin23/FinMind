@@ -7,22 +7,98 @@ import 'finance_repository.dart';
 import 'models.dart';
 import 'transaction_tile.dart';
 
-class SpendingTrendScreen extends StatelessWidget {
+class SpendingTrendScreen extends StatefulWidget {
   const SpendingTrendScreen({super.key});
 
   @override
+  State<SpendingTrendScreen> createState() => _SpendingTrendScreenState();
+}
+
+class _SpendingTrendScreenState extends State<SpendingTrendScreen> {
+  final _repository = FinanceRepository();
+  late DateTime _selectedMonth = DateTime(
+    DateTime.now().year,
+    DateTime.now().month,
+  );
+  DateTime? _earliestMonth;
+
+  @override
+  void initState() {
+    super.initState();
+    _repository.earliestTransactionMonth().then((month) {
+      if (mounted) setState(() => _earliestMonth = month);
+    });
+  }
+
+  bool get _isCurrentMonth {
+    final now = DateTime.now();
+    return _selectedMonth.year == now.year && _selectedMonth.month == now.month;
+  }
+
+  bool get _canGoPrev {
+    final earliest = _earliestMonth;
+    if (earliest == null) return false;
+    return _selectedMonth.isAfter(DateTime(earliest.year, earliest.month));
+  }
+
+  bool get _canGoNext => !_isCurrentMonth;
+
+  void _goToPrevMonth() {
+    setState(
+      () => _selectedMonth = DateTime(
+        _selectedMonth.year,
+        _selectedMonth.month - 1,
+      ),
+    );
+  }
+
+  void _goToNextMonth() {
+    setState(
+      () => _selectedMonth = DateTime(
+        _selectedMonth.year,
+        _selectedMonth.month + 1,
+      ),
+    );
+  }
+
+  int get _daysInSelectedMonth {
+    if (_isCurrentMonth) return DateTime.now().day;
+    final nextMonth = DateTime(_selectedMonth.year, _selectedMonth.month + 1);
+    return nextMonth.subtract(const Duration(days: 1)).day;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final repository = FinanceRepository();
+    final repository = _repository;
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Spending Trend')),
+      appBar: AppBar(
+        title: const Text('Spending Trend'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(44),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _MonthNavBar(
+              label:
+                  '${SpendingTrendChart._months[_selectedMonth.month - 1]} ${_selectedMonth.year}',
+              canGoPrev: _canGoPrev,
+              canGoNext: _canGoNext,
+              onPrevMonth: _goToPrevMonth,
+              onNextMonth: _goToNextMonth,
+              scheme: scheme,
+            ),
+          ),
+        ),
+      ),
       body: StreamBuilder<List<TransactionModel>>(
-        stream: repository.currentMonthTransactions(),
+        stream: repository.transactionsForMonth(
+          _selectedMonth.year,
+          _selectedMonth.month,
+        ),
         builder: (context, snap) {
           final transactions = snap.data ?? const <TransactionModel>[];
-          final today = DateTime.now();
-          final dailySpend = List<double>.filled(today.day, 0);
+          final dailySpend = List<double>.filled(_daysInSelectedMonth, 0);
           final categoryTotals = <ExpenseCategory, double>{};
           for (final t in transactions) {
             if (t.transactionType != TransactionType.expense ||
@@ -56,6 +132,8 @@ class SpendingTrendScreen extends StatelessWidget {
                 dailySpend: dailySpend,
                 scheme: scheme,
                 height: 420,
+                monthDate: _selectedMonth,
+                isLive: _isCurrentMonth,
                 onDayTap: (day) =>
                     _showDayTransactions(context, scheme, transactions, day),
               ),
@@ -65,7 +143,7 @@ class SpendingTrendScreen extends StatelessWidget {
                   icon: Icons.local_fire_department_rounded,
                   label: 'Top spending day',
                   value:
-                      '${SpendingTrendChart._months[today.month - 1]} '
+                      '${SpendingTrendChart._months[_selectedMonth.month - 1]} '
                       '$topDay · RM ${topDaySpend.toStringAsFixed(2)}',
                   scheme: scheme,
                 ),
@@ -76,6 +154,7 @@ class SpendingTrendScreen extends StatelessWidget {
                   sortedCategories: sortedCategories,
                   totalSpend: totalCategorySpend,
                   scheme: scheme,
+                  isCurrentMonth: _isCurrentMonth,
                 ),
               ],
             ],
@@ -91,15 +170,14 @@ class SpendingTrendScreen extends StatelessWidget {
     List<TransactionModel> transactions,
     int day,
   ) {
-    final now = DateTime.now();
     final dayTransactions =
         transactions
             .where(
               (t) =>
                   t.transactionType == TransactionType.expense &&
                   !t.pendingConversion &&
-                  t.transactionDate.year == now.year &&
-                  t.transactionDate.month == now.month &&
+                  t.transactionDate.year == _selectedMonth.year &&
+                  t.transactionDate.month == _selectedMonth.month &&
                   t.transactionDate.day == day,
             )
             .toList()
@@ -113,9 +191,51 @@ class SpendingTrendScreen extends StatelessWidget {
       ),
       builder: (context) => _DayTransactionsSheet(
         day: day,
+        monthDate: _selectedMonth,
         transactions: dayTransactions,
         scheme: scheme,
       ),
+    );
+  }
+}
+
+class _MonthNavBar extends StatelessWidget {
+  final String label;
+  final bool canGoPrev;
+  final bool canGoNext;
+  final VoidCallback onPrevMonth;
+  final VoidCallback onNextMonth;
+  final ColorScheme scheme;
+  const _MonthNavBar({
+    required this.label,
+    required this.canGoPrev,
+    required this.canGoNext,
+    required this.onPrevMonth,
+    required this.onNextMonth,
+    required this.scheme,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        IconButton(
+          onPressed: canGoPrev ? onPrevMonth : null,
+          icon: const Icon(Icons.chevron_left_rounded),
+        ),
+        Text(
+          label,
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: scheme.onSurface,
+          ),
+        ),
+        IconButton(
+          onPressed: canGoNext ? onNextMonth : null,
+          icon: const Icon(Icons.chevron_right_rounded),
+        ),
+      ],
     );
   }
 }
@@ -175,10 +295,12 @@ class _CategoryInsights extends StatelessWidget {
   final List<MapEntry<ExpenseCategory, double>> sortedCategories;
   final double totalSpend;
   final ColorScheme scheme;
+  final bool isCurrentMonth;
   const _CategoryInsights({
     required this.sortedCategories,
     required this.totalSpend,
     required this.scheme,
+    required this.isCurrentMonth,
   });
 
   @override
@@ -193,7 +315,9 @@ class _CategoryInsights extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'TOP CATEGORIES THIS MONTH',
+            isCurrentMonth
+                ? 'TOP CATEGORIES THIS MONTH'
+                : 'TOP CATEGORIES THAT MONTH',
             style: TextStyle(
               color: scheme.onSurfaceVariant,
               fontSize: 11,
@@ -242,17 +366,18 @@ class _CategoryInsights extends StatelessWidget {
 
 class _DayTransactionsSheet extends StatelessWidget {
   final int day;
+  final DateTime monthDate;
   final List<TransactionModel> transactions;
   final ColorScheme scheme;
   const _DayTransactionsSheet({
     required this.day,
+    required this.monthDate,
     required this.transactions,
     required this.scheme,
   });
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
     final total = transactions.fold<double>(0, (sum, t) => sum + t.netAmount);
     return SafeArea(
       child: Padding(
@@ -275,7 +400,7 @@ class _DayTransactionsSheet extends StatelessWidget {
             Row(
               children: [
                 Text(
-                  '${SpendingTrendChart._months[now.month - 1]} $day',
+                  '${SpendingTrendChart._months[monthDate.month - 1]} $day',
                   style: Theme.of(
                     context,
                   ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
@@ -329,12 +454,16 @@ class SpendingTrendChart extends StatelessWidget {
   final ColorScheme scheme;
   final double height;
   final ValueChanged<int>? onDayTap;
+  final DateTime? monthDate;
+  final bool isLive;
   const SpendingTrendChart({
     super.key,
     required this.dailySpend,
     required this.scheme,
     this.height = 234,
     this.onDayTap,
+    this.monthDate,
+    this.isLive = true,
   });
 
   static const _panelColor = Color(0xFF060A14);
@@ -368,7 +497,7 @@ class SpendingTrendChart extends StatelessWidget {
     final labelInterval = lastDay <= 7 ? 1.0 : (lastDay / 5).ceilToDouble();
     final glow = Color.lerp(scheme.primary, Colors.white, 0.35)!;
 
-    final now = DateTime.now();
+    final chartMonth = monthDate ?? DateTime.now();
     var weekdayTotal = 0.0,
         weekdayCount = 0,
         weekendTotal = 0.0,
@@ -376,7 +505,8 @@ class SpendingTrendChart extends StatelessWidget {
     final weekendDays = <int>[];
     for (var day = 1; day <= lastDay; day++) {
       final isWeekend =
-          DateTime(now.year, now.month, day).weekday >= DateTime.saturday;
+          DateTime(chartMonth.year, chartMonth.month, day).weekday >=
+          DateTime.saturday;
       if (isWeekend) {
         weekendTotal += dailySpend[day - 1];
         weekendCount++;
@@ -407,18 +537,30 @@ class SpendingTrendChart extends StatelessWidget {
         children: [
           Row(
             children: [
-              _PulseDot(color: glow),
-              const SizedBox(width: 6),
-              const Text(
-                'LIVE',
-                style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                  letterSpacing: 1.5,
+              if (isLive) ...[
+                _PulseDot(color: glow),
+                const SizedBox(width: 6),
+                const Text(
+                  'LIVE',
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                    letterSpacing: 1.5,
+                  ),
                 ),
-              ),
+              ] else
+                Text(
+                  '${_months[chartMonth.month - 1]} ${chartMonth.year}',
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                    letterSpacing: 1.5,
+                  ),
+                ),
               const Spacer(),
               Text(
                 'TOTAL RM ${totalSpend.toStringAsFixed(2)}',
@@ -455,8 +597,8 @@ class SpendingTrendChart extends StatelessWidget {
                     ),
                     child: LineChart(
                       LineChartData(
-                        minX: 1,
-                        maxX: lastDay.toDouble(),
+                        minX: 0.5,
+                        maxX: lastDay + 0.5,
                         minY: 0,
                         maxY: maxY,
                         gridData: FlGridData(
@@ -476,7 +618,7 @@ class SpendingTrendChart extends StatelessWidget {
                             sideTitles: SideTitles(
                               showTitles: true,
                               interval: labelInterval,
-                              reservedSize: 24,
+                              reservedSize: 30,
                               getTitlesWidget: (value, meta) {
                                 final day = value.round();
                                 if (day < 1 ||
@@ -485,7 +627,7 @@ class SpendingTrendChart extends StatelessWidget {
                                   return const SizedBox.shrink();
                                 }
                                 return Padding(
-                                  padding: const EdgeInsets.only(top: 6),
+                                  padding: const EdgeInsets.only(top: 4),
                                   child: Text(
                                     '$day',
                                     style: const TextStyle(
@@ -519,8 +661,8 @@ class SpendingTrendChart extends StatelessWidget {
                             getTooltipItems: (touchedSpots) =>
                                 touchedSpots.map((s) {
                                   final date = DateTime(
-                                    DateTime.now().year,
-                                    DateTime.now().month,
+                                    chartMonth.year,
+                                    chartMonth.month,
                                     s.x.round(),
                                   );
                                   return LineTooltipItem(
