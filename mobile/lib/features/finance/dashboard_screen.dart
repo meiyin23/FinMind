@@ -207,6 +207,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   MaterialPageRoute(
                                     builder: (_) => TransactionHistoryScreen(
                                       initialCategoryFilter: category.id,
+                                      initialMonth: _selectedMonth,
                                     ),
                                   ),
                                 ),

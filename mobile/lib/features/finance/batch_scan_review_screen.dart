@@ -185,6 +185,15 @@ class _BatchScanReviewScreenState extends State<BatchScanReviewScreen> {
                     Text(_errorMessage!, style: TextStyle(color: scheme.error)),
                     const SizedBox(height: 12),
                   ],
+                  Text(
+                    'AI-extracted receipt data — not financial advice.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   FilledButton(
                     onPressed: (_isSaving || _includedCount == 0)
                         ? null

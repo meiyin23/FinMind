@@ -36,6 +36,9 @@ extension on _TimeRange {
   }
 }
 
+bool _isSameMonth(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month;
+
 const _months = [
   'Jan',
   'Feb',
@@ -67,7 +70,12 @@ String _relativeDay(DateTime date) {
 
 class TransactionHistoryScreen extends StatefulWidget {
   final String? initialCategoryFilter;
-  const TransactionHistoryScreen({super.key, this.initialCategoryFilter});
+  final DateTime? initialMonth;
+  const TransactionHistoryScreen({
+    super.key,
+    this.initialCategoryFilter,
+    this.initialMonth,
+  });
 
   @override
   State<TransactionHistoryScreen> createState() =>
@@ -76,6 +84,7 @@ class TransactionHistoryScreen extends StatefulWidget {
 
 class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   _TimeRange _range = _TimeRange.all;
+  DateTime _monthAnchor = DateTime.now();
   DateTimeRange? _customRange;
   String? _categoryFilterId;
   final _searchController = TextEditingController();
@@ -85,6 +94,11 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   void initState() {
     super.initState();
     _categoryFilterId = widget.initialCategoryFilter;
+    final month = widget.initialMonth;
+    if (month != null) {
+      _monthAnchor = month;
+      _range = _TimeRange.month;
+    }
   }
 
   @override
@@ -93,10 +107,27 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     super.dispose();
   }
 
+  DateTime get _monthRangeStart =>
+      DateTime(_monthAnchor.year, _monthAnchor.month, 1);
+  DateTime get _monthRangeEnd =>
+      DateTime(_monthAnchor.year, _monthAnchor.month + 1, 0);
+
+  String get _monthChipLabel => _isSameMonth(_monthAnchor, DateTime.now())
+      ? 'This Month'
+      : '${_months[_monthAnchor.month - 1]} ${_monthAnchor.year}';
+
   bool _matchesCustomRange(TransactionModel t) {
     final range = _customRange;
     if (range == null) return true;
     return !t.transactionDate.isAfter(range.end.add(const Duration(days: 1)));
+  }
+
+  bool _matchesMonthAnchor(TransactionModel t) {
+    if (_range != _TimeRange.month) return true;
+    return !t.transactionDate.isBefore(_monthRangeStart) &&
+        !t.transactionDate.isAfter(
+          _monthRangeEnd.add(const Duration(days: 1)),
+        );
   }
 
   Future<void> _pickCustomRange() async {
@@ -195,12 +226,15 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                 children: [
                   for (final r in _TimeRange.values) ...[
                     _FilterChip(
-                      label: r.label,
+                      label: r == _TimeRange.month ? _monthChipLabel : r.label,
                       selected: _customRange == null && _range == r,
                       scheme: scheme,
                       onTap: () => setState(() {
                         _range = r;
                         _customRange = null;
+                        if (r == _TimeRange.month) {
+                          _monthAnchor = DateTime.now();
+                        }
                       }),
                     ),
                     const SizedBox(width: 8),
@@ -264,7 +298,10 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
             Expanded(
               child: StreamBuilder<List<TransactionModel>>(
                 stream: FinanceRepository().transactionsFrom(
-                  _customRange?.start ?? _range.start,
+                  _customRange?.start ??
+                      (_range == _TimeRange.month
+                          ? _monthRangeStart
+                          : _range.start),
                 ),
                 builder: (context, snapshot) {
                   if (!snapshot.hasData) {
@@ -274,6 +311,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                       .where(_matchesCategory)
                       .where(_matchesSearch)
                       .where(_matchesCustomRange)
+                      .where(_matchesMonthAnchor)
                       .toList();
                   if (transactions.isEmpty) {
                     return Center(

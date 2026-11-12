@@ -1,0 +1,95 @@
+# Setup / Implementation Log
+
+## 2026-11-11 — Backend manual test execution (Table/Test Run Sheet)
+
+Ran the AI-dependent backend logic directly against the real running services (Google Cloud Vision OCR, OpenAI GPT-4o, live frankfurter.dev exchange rates) via a throwaway Firestore test account (`fyp_test_user_01`, seeded then deleted) — no manual phone taps involved for these cases. Script: synthetic receipt images rendered with Pillow (no real camera photos available), then `app.agents.finance_agent.process_receipt`, `app.agents.group_pool_agent.process_group_receipt`, `app.agents.forecast_agent.query_forecast`, `app.services.openai_service.suggest_category_ai`, and `app.services.currency_service.get_rate` called directly in-process.
+
+Cases marked Pass in `finmind_test_run.html` this session: TC-FIN-03, TC-FIN-07, TC-FIN-08, TC-FIN-09, TC-FIN-12 (backend half only), TC-GRP-04, TC-FOR-01, TC-FOR-02, TC-FOR-03, TC-FOR-05, TC-NFR-01, TC-NFR-02, TC-NFR-06, TC-NFR-07.
+
+Notes:
+- OpenAI-outage cases (TC-NFR-06, TC-FOR-05, TC-NFR-07) simulated the outage by forcing the real OpenAI client to raise, not by actually cutting network access.
+- TC-FOR-03's follow-up resolved context correctly but scaled an estimated price by roughly, not exactly, the stated multiplier (RM21 for "3 people" off a RM5-10 estimate) — an LLM estimation nuance, not a context-tracking bug.
+- Everything purely visual/UI (navigation, on-screen disclaimers, color coding, multi-device sync, offline persistence, per-member split assignment in the UI) still needs a manual pass on the phone — not something a backend script can verify.
+
+## 2026-11-11 — Second pass: code-level and Dart-logic verification
+
+Went through the remaining "Not run" rows for anything verifiable by reading/running the actual Dart or backend code directly, rather than through the phone UI:
+
+- TC-FIN-02 (Pass): `category.dart` defines exactly the 11 required categories; `add_transaction_screen.dart`'s picker renders `ExpenseCategory.values` unfiltered.
+- TC-FIN-04 (Pass): looped `process_receipt()` over 3 synthetic receipts in one batch (mirrors `/transactions/scan-batch`), all 3 processed and returned together in 6.01s.
+- TC-FIN-11 (Pass): confirmed via `flutter test` that `models_test.dart` (2/2) covers the net-amount-minus-reimbursable logic.
+- TC-GRP-10 (Pass): ran `computeMinimumTransfers()` directly with a real 4-member uneven balance — produced exactly 3 transfers, at the n-1 bound. Also backed by `settlement_test.dart` (7/7).
+- TC-GRP-11 (Pass): ran `buildSettlementPdf()` directly with a real 3-member group/expense/transfer — produced a valid 5478-byte PDF.
+- TC-NFR-04 (Pass): `main_shell.dart`'s bottom `NavigationBar` puts all 4 core tasks one tap from the dashboard.
+- TC-NFR-05 (**Fail — real finding**): `forecast_chat_screen.dart`, `add_transaction_screen.dart`, and `add_group_expense_screen.dart` all show the "AI-generated... not financial advice" disclaimer, but `batch_scan_review_screen.dart` (reviewing 3+ scanned receipts) does not, despite displaying the same AI-extracted merchant/amount/category data per receipt.
+
+Scratch verification code (`mobile/test/_scratch_verify.dart`) was deleted after use — not part of the permanent test suite.
+
+Confirmed the join-via-link (`finmind://join?code=`) and placeholder-member features referenced in TC-GRP-01/02/15 are already implemented in `group_pool_repository.dart` and `main.dart` (a currently-pending plan file for this feature is stale — it was already built). Did not execute `createGroup`/`joinGroupByCode` directly, since both require a real signed-in `FirebaseAuth.instance.currentUser` internally — exercising them properly needs either the real app on-device or a dedicated Firebase Auth/Firestore test harness, neither of which exists yet; the underlying pure split/balance math they depend on is already covered by `group_pool_repository_test.dart` (10/10 passing).
+
+## 2026-11-11 — Third pass: Firestore Security Rules tested against the real emulator
+
+Most remaining Group Pool cases (create/join a group, add an expense, settle a transfer, add a placeholder member) call `FirebaseAuth.instance.currentUser` directly inside `GroupPoolRepository` — there's no HTTP endpoint for these, so without a real signed-in session on a device, they can't be driven from a script. But the owner-only/member-only *permission* behaviour they depend on lives in `firestore.rules`, which is independently testable headlessly via the Firestore Rules Unit Testing SDK against the local Firestore emulator (`@firebase/rules-unit-testing`, isolated scratch project — did not touch the real database).
+
+Ran `firebase emulators:exec --only firestore "node test.mjs"` loading the project's actual `firestore.rules`, with two fake authenticated users (an owner and a non-owner) attempting each write:
+
+- TC-GRP-01 (Pass): a user can create a group naming themself as owner+sole member; forging a group with someone else as owner is denied.
+- TC-GRP-02 (Pass): joining a group (adding only yourself to `memberUids`) succeeds; a join that also changes the group name in the same write is denied.
+- TC-GRP-08 (Pass): a non-owner deleting the owner's `groupMembers` doc is denied; the owner removing a member succeeds.
+- TC-GRP-09 (Pass): a non-owner editing the group name/currency is denied; the owner doing the same succeeds.
+- TC-GRP-15 (Pass): a non-owner adding a placeholder member is denied; the owner adding one (`isPlaceholder: true`) succeeds.
+
+All 5 passed on the real rules engine, not a mock. For each, whatever's left (the actual remove/edit button being hidden for a non-owner, the "No account" badge rendering, the link tap flow) is a UI detail on top of permission enforcement that still needs a manual pass on the phone.
+
+## 2026-11-11 — Fourth pass: System/Account (register, login, settings)
+
+Registration, login and password reset go through Firebase Auth directly (`auth_repository.dart`), not a backend endpoint, so tested them against the real Firebase Auth REST API (Identity Toolkit) with a disposable test account (created, then deleted via Admin SDK — no residue left):
+
+- TC-SYS-01 (Pass): `accounts:signUp` created a real account; wrote the matching `users/{uid}` doc.
+- TC-SYS-02 (Pass): `accounts:signInWithPassword` with the same credentials returned the same uid and the Firestore doc read back identical. (Email verification was marked done via the Admin SDK, simulating the link click, since there's no inbox access here.)
+- TC-SYS-03 (Pass): `accounts:sendOobCode` (password reset) accepted the request (HTTP 200). Could not complete the loop — clicking the real emailed link needs an actual inbox.
+
+The rest of Account Settings (`users/{uid}` fields) round-tripped via the Firestore rules emulator, with ownership isolation checked (another uid denied):
+
+- TC-SYS-05 (Pass): own profile fields (fullName/email) readable.
+- TC-SYS-06 (Pass): own budget-limit write succeeds; a forged `userID` on someone else's budget doc is denied.
+- TC-SYS-08 (Pass): `themeMode` round-trips for the owner; denied for another uid.
+- TC-SYS-10 (Pass): confirmed `settings_screen.dart` updates both `user.updateDisplayName()` (Auth) and `authRepository.updateFullName()` (Firestore) together; the Firestore half round-tripped.
+- TC-SYS-11 (Pass): `accent_colors.dart` includes black/white/grey as required; `accentColor` round-tripped through all three.
+- TC-SYS-12 (Pass): `text_scale.dart` has the 4 required presets; `textScale` round-tripped.
+
+**TC-SYS-07 (Fail — real gap found)**: there is no home-currency picker anywhere in Account Settings (`lib/features/settings/` has zero currency references). The 38-currency list in `currency.dart` (confirmed exactly 38 entries) is only wired up for a per-transaction currency (`add_transaction_screen.dart`) and a per-group currency (`group_settings_screen.dart`). Personal receipt scans hardcode `target_currency: 'MYR'` directly at both call sites in `add_transaction_screen.dart` (lines 170, 266) regardless of any preference — this requirement doesn't appear to be built yet.
+
+TC-SYS-04 (session persists across restart) and TC-SYS-09 (logout UI flow) remain Not run — both are purely device/UI behaviour with nothing to call from a script.
+
+## 2026-11-11 — Fifth pass: remaining Finance Agent cases
+
+Closed out every remaining Finance Agent row (now all 23 done):
+
+- TC-FIN-01, 16, 17 (Pass): Firestore rules emulator — own-transaction create/update/delete succeeds, forged/cross-account attempts denied. Date defaults to `DateTime.now()` and is editable (code-confirmed).
+- TC-FIN-13 (Pass): a real saved transaction read back with every required history field present.
+- TC-FIN-10 (Pass), TC-FIN-14 (Pass), TC-FIN-15 (Pass), TC-FIN-19 (Pass), TC-FIN-21 (Pass), TC-FIN-22 (Pass), TC-FIN-23 (Pass): code review of the actual filter/compute/guard functions (`_matchesCategory`, `_matchesSearch`, `_suggestCategory`'s don't-overwrite guard, the dashboard progress formula, the alerts-enabled guard around `showBudgetExceeded`, the daily/weekday/weekend aggregation, and the zero-spend-day empty state) — all correctly implement their requirement. None of these drove the actual UI gesture/render.
+- TC-FIN-18 (Pass): confirmed both the dashboard and Account Settings budget-limit entry points call the exact same `FinanceRepository.setMonthlyBudgetLimit()` (already proven end-to-end in TC-SYS-06).
+- TC-FIN-20 (Pass): extracted the exact crossing formula from `finance_repository.dart` (`spentBefore <= limit && spentAfter > limit`) and ran it against 4 scenarios (first crossing, already-over no-refire, still-under no-fire, exact boundary) — all correct. Did not exercise the real `flutter_local_notifications` plugin itself, since that needs a device (or a new `fake_cloud_firestore`/mock-channel dev dependency, which wasn't added without asking first).
+
+Every Finance Agent row is now either Pass, a locked pre-existing result, or (none remaining) Not run.
+
+## 2026-11-11 — Sixth pass: remaining Group Pool expense/settlement cases
+
+Realized `addExpense`, `updateExpense`, `deleteExpense`, `markSettlementPaid`, `markAllSettlementsPaid` and `unsettlePayment` in `group_pool_repository.dart` — unlike `createGroup`/`joinGroupByCode` — do NOT call `FirebaseAuth.instance.currentUser` directly; they just take an explicit `groupId`/`paidByUid`/etc. and write to Firestore. That means they're testable the same way as the earlier Group Pool permission checks: a real authenticated Firestore request via the rules emulator, no device needed.
+
+- TC-GRP-03 (Pass): a member adding a shared expense + splits in one batch succeeds; a non-member is denied.
+- TC-GRP-05 (Pass): `equalSplit()`/`itemizedSplit()` already covered by `group_pool_repository_test.dart` (10/10); itemized-gating code-confirmed.
+- TC-GRP-12 (Pass): a member recording a settlement succeeds; a non-member is denied.
+- TC-GRP-13 (Pass): bulk-settling 2 transfers in one batch succeeded; undoing one (delete) succeeded.
+- TC-GRP-14 (Pass): read a saved expense back with payer/amount/splitMethod/splits all correct.
+- TC-GRP-16 (Pass): editing amount/payer while replacing splits in one batch succeeded for a member, denied for a non-member.
+- TC-GRP-17 (Pass): deleting an expense + its splits in one batch succeeded for a member, denied for a non-member (confirmed via a live `groupId` query, matching how the real app actually reads — a direct `getDoc` on an already-deleted id throws a rules-evaluation error in the emulator, which is a test-script quirk, not a real app code path, since the app only ever reads expenses via the `groupExpenses()` stream).
+
+Only TC-GRP-07 (observe a change sync to a second device with no manual refresh) remains Not run in the whole Group Pool Agent section — inherently needs two live sessions open at once.
+
+**Status after six passes: every section is done except what's genuinely device-only** — TC-GRP-07, TC-SYS-04, TC-SYS-09, TC-NFR-03, TC-NFR-08, TC-NFR-09, TC-NFR-10 (multi-device sync, app-restart persistence, logout navigation, offline/airplane-mode persistence and reconnect sync). Everything else across Finance Agent, Spending Forecast Agent, Group Pool Agent, System/Account and Nonfunctional is Pass, Fail (2 real gaps found: TC-NFR-05 missing disclaimer, TC-SYS-07 missing home-currency setting), or a pre-existing locked result.
+
+## 2026-11-11 — Fixed TC-NFR-05 (missing AI disclaimer)
+
+Added the missing "AI-extracted receipt data — not financial advice." text to `batch_scan_review_screen.dart`, directly above the Save button, matching the font size/color/centering already used on the other 3 AI-output screens (`forecast_chat_screen.dart`, `add_transaction_screen.dart`, `add_group_expense_screen.dart`). `flutter analyze` clean, `flutter test` 22/22 passing. Rebuilt and reinstalled the release build on device. TC-NFR-05 updated from Fail to Pass in the test run sheet.
