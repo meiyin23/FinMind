@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/api_client.dart';
 import '../../core/app_theme.dart';
 import '../../core/currency.dart';
 import '../../core/semantic_colors.dart';
@@ -117,7 +118,9 @@ class _ForecastChatScreenState extends State<ForecastChatScreen> {
         () => _messages.add(
           _ChatMessage(
             isUser: false,
-            text: 'Something went wrong: $e',
+            text: e is NetworkException
+                ? e.message
+                : 'Something went wrong. Please try again.',
             isError: true,
           ),
         ),

@@ -34,9 +34,29 @@ Future<T> _withColdStartRetry<T>(Future<T> Function() attempt) async {
     // retry below
   } on HttpException {
     // retry below
+  } on http.ClientException {
+    // retry below
   }
   await Future.delayed(const Duration(seconds: 3));
-  return attempt();
+  try {
+    return await attempt();
+  } on SocketException {
+    throw NetworkException();
+  } on HttpException {
+    throw NetworkException();
+  } on http.ClientException {
+    throw NetworkException();
+  }
+}
+
+class NetworkException implements Exception {
+  final String message;
+  NetworkException([
+    this.message = 'No internet connection. Please check your network and try again.',
+  ]);
+
+  @override
+  String toString() => message;
 }
 
 class ApiClient {

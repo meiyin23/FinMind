@@ -238,9 +238,13 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Scan failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            e is NetworkException ? e.message : 'Scan failed. Please try again.',
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isScanning = false);
     }
@@ -282,9 +286,15 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Batch scan failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            e is NetworkException
+                ? e.message
+                : 'Batch scan failed. Please try again.',
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isScanning = false);
     }
@@ -513,7 +523,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         }
       }
     } catch (e) {
-      setState(() => _errorMessage = 'Could not save: $e');
+      setState(
+        () => _errorMessage = e is NetworkException
+            ? e.message
+            : 'Could not save. Please try again.',
+      );
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

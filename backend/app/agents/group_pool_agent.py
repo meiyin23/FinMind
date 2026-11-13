@@ -48,6 +48,14 @@ def process_group_receipt(image_bytes: bytes, target_currency: str = "MYR") -> d
             "Could not find any line items on this receipt. Please enter it manually."
         )
 
+    items_sum = sum(item["amount"] for item in items)
+    adjustment = round(total - items_sum, 2)
+    if abs(adjustment) > 0.01:
+        items.append({
+            "name": "Discount / voucher" if adjustment < 0 else "Additional charge",
+            "amount": adjustment,
+        })
+
     currency = (draft.get("currency") or "MYR").upper()
     if currency != target_currency:
         try:

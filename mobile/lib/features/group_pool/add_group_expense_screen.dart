@@ -177,9 +177,13 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Scan failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            e is NetworkException ? e.message : 'Scan failed. Please try again.',
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isScanning = false);
     }
@@ -310,7 +314,11 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
       }
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      setState(() => _errorMessage = 'Could not save: $e');
+      setState(
+        () => _errorMessage = e is NetworkException
+            ? e.message
+            : 'Could not save. Please try again.',
+      );
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

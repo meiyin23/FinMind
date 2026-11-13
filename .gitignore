@@ -19,3 +19,6 @@ backend/secrets/
 
 # macOS
 .DS_Store
+
+# Firebase CLI
+.firebase/

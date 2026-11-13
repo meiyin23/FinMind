@@ -139,7 +139,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) {
         await _showMessageDialog(
           title: 'Could Not Delete Account',
-          message: 'Something went wrong: $e',
+          message: e is NetworkException
+              ? e.message
+              : 'Something went wrong. Please try again.',
         );
       }
     } finally {
