@@ -122,7 +122,10 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.lock_outline_rounded, color: scheme.onSurfaceVariant),
+                    Icon(
+                      Icons.lock_outline_rounded,
+                      color: scheme.onSurfaceVariant,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(

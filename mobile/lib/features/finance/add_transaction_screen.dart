@@ -8,6 +8,10 @@ import '../../core/currency.dart';
 import '../../core/hero_icon_avatar.dart';
 import '../../core/segmented_toggle.dart';
 import '../../core/tap_scale.dart';
+import '../subscription/paywall_launcher.dart';
+import '../subscription/subscription_constants.dart';
+import '../subscription/subscription_repository.dart';
+import '../subscription/usage_indicator.dart';
 import 'batch_scan_review_screen.dart';
 import 'category.dart';
 import 'finance_repository.dart';
@@ -149,6 +153,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   }
 
   Future<void> _pickReceiptImage() async {
+    if (!await SubscriptionRepository().canScan()) {
+      if (!mounted) return;
+      await showLimitReachedDialog(
+        context,
+        trigger: PaywallTrigger.scanLimit,
+        message:
+            'You\'ve used all $freeScanLimit free receipt scans for this '
+            'month. Upgrade for unlimited scanning.',
+      );
+      return;
+    }
     final source = await _chooseImageSource();
     if (source == null) return;
     if (!mounted) return;
@@ -226,6 +241,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       }
     } on ApiException catch (e) {
       if (!mounted) return;
+      if (e.statusCode == 402) {
+        await showLimitReachedDialog(
+          context,
+          trigger: PaywallTrigger.scanLimit,
+          message:
+              e.detail ??
+              'You\'ve used all $freeScanLimit free receipt scans for this '
+                  'month. Upgrade for unlimited scanning.',
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -241,7 +267,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            e is NetworkException ? e.message : 'Scan failed. Please try again.',
+            e is NetworkException
+                ? e.message
+                : 'Scan failed. Please try again.',
           ),
         ),
       );
@@ -251,6 +279,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   }
 
   Future<void> _pickMultipleReceiptImages() async {
+    if (!await SubscriptionRepository().canScan()) {
+      if (!mounted) return;
+      await showLimitReachedDialog(
+        context,
+        trigger: PaywallTrigger.scanLimit,
+        message:
+            'You\'ve used all $freeScanLimit free receipt scans for this '
+            'month. Upgrade for unlimited scanning.',
+      );
+      return;
+    }
     final picker = ImagePicker();
     final images = await picker.pickMultiImage();
     if (images.isEmpty) return;
@@ -281,6 +320,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       if (saved == true && mounted) Navigator.pop(context);
     } on ApiException catch (e) {
       if (!mounted) return;
+      if (e.statusCode == 402) {
+        await showLimitReachedDialog(
+          context,
+          trigger: PaywallTrigger.scanLimit,
+          message:
+              e.detail ??
+              'You\'ve used all $freeScanLimit free receipt scans for this '
+                  'month. Upgrade for unlimited scanning.',
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Batch scan failed: ${e.statusCode}')),
       );
@@ -588,14 +638,19 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 ),
                 const SizedBox(height: 20),
               ],
-              if (_isScanMode)
+              if (_isScanMode) ...[
+                const Align(
+                  alignment: Alignment.centerRight,
+                  child: UsageIndicator(kind: UsageIndicatorKind.scan),
+                ),
+                const SizedBox(height: 8),
                 _ScanReceiptPanel(
                   scheme: scheme,
                   isScanning: _isScanning,
                   onScan: _pickReceiptImage,
                   onScanMultiple: _pickMultipleReceiptImages,
-                )
-              else ...[
+                ),
+              ] else ...[
                 _ExpenseIncomeSelector(
                   isIncome: _isIncome,
                   scheme: scheme,

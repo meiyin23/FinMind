@@ -1,11 +1,14 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/api_client.dart';
 import '../../core/app_theme.dart';
 import '../../core/avatar_colors.dart';
 import '../../core/currency.dart';
 import '../../core/dialogs.dart';
 import '../../core/semantic_colors.dart';
+import '../subscription/paywall_launcher.dart';
+import '../subscription/subscription_constants.dart';
 import 'group_detail_screen.dart';
 import 'group_pool_repository.dart';
 import 'models.dart';
@@ -408,8 +411,21 @@ class _CreateJoinGroupSheetState extends State<_CreateJoinGroupSheet> {
     try {
       await widget.repository.createGroup(name);
       if (mounted) Navigator.pop(context);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.statusCode == 402) {
+        await showLimitReachedDialog(
+          context,
+          trigger: PaywallTrigger.groupLimit,
+          message:
+              e.detail ??
+              'The free plan is limited to $freeGroupLimit groups. Delete one, or upgrade to the Group Pool plan for unlimited groups.',
+        );
+        return;
+      }
+      widget.onError(e.detail ?? 'Could not create group.');
     } catch (e) {
-      if (mounted) widget.onError('Could not create group: $e');
+      if (mounted) widget.onError('Could not create group. Please try again.');
     } finally {
       if (mounted) setState(() => _isCreating = false);
     }

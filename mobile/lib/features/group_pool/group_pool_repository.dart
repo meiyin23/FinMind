@@ -54,16 +54,6 @@ class GroupReceiptScanResult {
   }
 }
 
-const _inviteCodeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-String _generateInviteCode() {
-  final rand = Random.secure();
-  return List.generate(
-    6,
-    (_) => _inviteCodeChars[rand.nextInt(_inviteCodeChars.length)],
-  ).join();
-}
-
 const _placeholderIdChars = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
 String _generatePlaceholderUid() {
@@ -130,23 +120,16 @@ class GroupPoolRepository {
 
   Future<void> createGroup(String name, {String currency = 'MYR'}) async {
     final user = FirebaseAuth.instance.currentUser!;
-    final inviteCode = _generateInviteCode();
-    final groupRef = await _firestore.collection('groups').add({
-      'name': name,
-      'ownerUid': _uid,
-      'inviteCode': inviteCode,
-      'memberUids': [_uid],
-      'currency': currency,
-      'createdAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
-    await _firestore.collection('groupMembers').add({
-      'groupId': groupRef.id,
-      'uid': _uid,
-      'displayName': _displayName(user),
-      'role': 'owner',
-      'joinedAt': FieldValue.serverTimestamp(),
-    });
+    final idToken = await user.getIdToken();
+    await ApiClient().post(
+      '/groups/create',
+      idToken: idToken!,
+      body: {
+        'name': name,
+        'currency': currency,
+        'displayName': _displayName(user),
+      },
+    );
   }
 
   /// Owner-only (enforced by Security Rules — see FR-06i). Renames the

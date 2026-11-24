@@ -9,6 +9,11 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-4o"
     google_application_credentials: str = "secrets/gcp-service-account.json"
     firebase_project_id: str = ""
+    revenuecat_webhook_secret: str = ""
+    revenuecat_secret_api_key: str = ""
+    revenuecat_entitlement_id: str = "premium"
+    resend_api_key: str = ""
+    resend_from_email: str = "FinMind <onboarding@resend.dev>"
 
     @field_validator("openai_api_key")
     @classmethod

@@ -107,6 +107,8 @@ class ForecastQueryException implements Exception {
   ForecastQueryException(this.message);
 }
 
+class SubscriptionRequiredException implements Exception {}
+
 class ForecastRepository {
   final ApiClient _apiClient;
   ForecastRepository({ApiClient? apiClient})
@@ -131,6 +133,9 @@ class ForecastRepository {
       );
       return ForecastResult.fromJson(response);
     } on ApiException catch (e) {
+      if (e.statusCode == 402) {
+        throw SubscriptionRequiredException();
+      }
       if (e.statusCode == 503) {
         throw ForecastUnavailableException(
           e.detail ??

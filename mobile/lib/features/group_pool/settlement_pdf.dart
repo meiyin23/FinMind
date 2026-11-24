@@ -293,9 +293,7 @@ Future<Uint8List> buildSettlementPdf({
                                 pw.MainAxisAlignment.spaceBetween,
                             children: [
                               personChip(s.memberUid),
-                              pw.Text(
-                                '$symbol ${s.amount.toStringAsFixed(2)}',
-                              ),
+                              pw.Text('$symbol ${s.amount.toStringAsFixed(2)}'),
                             ],
                           ),
                         ),

@@ -2,19 +2,21 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/dialogs.dart';
 import '../../core/segmented_toggle.dart';
 import 'auth_repository.dart';
+import 'forgot_password_screen.dart';
+
+const _termsUrl = 'https://finmind-23013634.web.app/terms.html';
+const _privacyUrl = 'https://finmind-23013634.web.app/privacy.html';
 
 /// FR-01a/b/c: register a new account / log in / reset password, all via
 /// email + password. Follows the CP1 prototype layout (Fig 3.33): logo +
 /// tagline, Log In/Sign Up toggle, underlined fields, password hint,
 /// Terms/Privacy checkbox on Sign Up, and a "continue with" Google row.
-/// The Terms/Privacy links are visual only — FR-01 only specifies
-/// email/password, and there's no real policy content yet, so they show a
-/// placeholder message instead of pretending to work.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -108,24 +110,13 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Future<void> _forgotPassword() async {
-    final email = _emailController.text.trim();
-    if (email.isEmpty) {
-      setState(
-        () => _errorMessage =
-            'Enter your email above, then tap "Forgot password?" again.',
-      );
-      return;
-    }
-    try {
-      await _authRepository.sendPasswordReset(email);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Password reset email sent to $email')),
-      );
-    } on FirebaseAuthException catch (e) {
-      setState(() => _errorMessage = _friendlyAuthError(e));
-    }
+  void _forgotPassword() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            ForgotPasswordScreen(initialEmail: _emailController.text.trim()),
+      ),
+    );
   }
 
   Future<void> _signInWithGoogle() async {
@@ -149,10 +140,16 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _showComingSoon(String feature) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('$feature is not available yet.')));
+  Future<void> _openUrl(String url) async {
+    final ok = await launchUrl(
+      Uri.parse(url),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Could not open the link.')));
+    }
   }
 
   @override
@@ -304,10 +301,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                         value: _agreedToTerms,
                                         onChanged: (v) =>
                                             setState(() => _agreedToTerms = v),
-                                        onTapTerms: () =>
-                                            _showComingSoon('Terms of Service'),
+                                        onTapTerms: () => _openUrl(_termsUrl),
                                         onTapPrivacy: () =>
-                                            _showComingSoon('Privacy Policy'),
+                                            _openUrl(_privacyUrl),
                                       ),
                                     )
                                   : const SizedBox.shrink(),

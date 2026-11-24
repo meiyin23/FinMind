@@ -93,6 +93,7 @@ def delete_account(db: Client, uid: str) -> None:
                 {"memberUids": ArrayRemove([uid])},
             )
 
+    writer.delete(db.collection("subscriptions").document(uid))
     writer.delete(db.collection("users").document(uid))
     writer.commit()
 

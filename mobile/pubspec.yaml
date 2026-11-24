@@ -23,6 +23,8 @@ dependencies:
   app_links: ^6.4.0
   share_plus: ^10.1.4
   google_sign_in: ^7.2.0
+  purchases_flutter: ^11.0.4
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

@@ -6,6 +6,10 @@ import '../../core/app_theme.dart';
 import '../../core/avatar_colors.dart';
 import '../../core/currency.dart';
 import '../../core/segmented_toggle.dart';
+import '../subscription/paywall_launcher.dart';
+import '../subscription/subscription_constants.dart';
+import '../subscription/subscription_repository.dart';
+import '../subscription/usage_indicator.dart';
 import 'group_pool_repository.dart';
 import 'models.dart';
 
@@ -125,6 +129,18 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
   }
 
   Future<void> _scanReceipt() async {
+    if (!await SubscriptionRepository().canGroupScan()) {
+      if (!mounted) return;
+      await showLimitReachedDialog(
+        context,
+        trigger: PaywallTrigger.groupScanLimit,
+        message:
+            'You\'ve used all $freeGroupScanLimit free group receipt scans '
+            'for this month. Upgrade for unlimited itemized scanning.',
+      );
+      return;
+    }
+
     final source = await _chooseImageSource();
     if (source == null) return;
     if (!mounted) return;
@@ -172,6 +188,18 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
       }
     } on ApiException catch (e) {
       if (!mounted) return;
+      if (e.statusCode == 402) {
+        await showLimitReachedDialog(
+          context,
+          trigger: PaywallTrigger.groupScanLimit,
+          message:
+              e.detail ??
+              'You\'ve used all $freeGroupScanLimit free group receipt '
+                  'scans for this month. Upgrade for unlimited itemized '
+                  'scanning.',
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.detail ?? 'Scan failed: ${e.statusCode}')),
       );
@@ -180,7 +208,9 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            e is NetworkException ? e.message : 'Scan failed. Please try again.',
+            e is NetworkException
+                ? e.message
+                : 'Scan failed. Please try again.',
           ),
         ),
       );
@@ -352,13 +382,18 @@ class _AddGroupExpenseScreenState extends State<AddGroupExpenseScreen> {
                 onChanged: (v) => setState(() => _isScanMode = v),
               ),
               const SizedBox(height: 20),
-              if (_isScanMode)
+              if (_isScanMode) ...[
+                const Align(
+                  alignment: Alignment.centerRight,
+                  child: UsageIndicator(kind: UsageIndicatorKind.groupScan),
+                ),
+                const SizedBox(height: 8),
                 _ScanReceiptPanel(
                   scheme: scheme,
                   isScanning: _isScanning,
                   onScan: _scanReceipt,
-                )
-              else ...[
+                ),
+              ] else ...[
                 TextField(
                   controller: _descriptionController,
                   decoration: const InputDecoration(

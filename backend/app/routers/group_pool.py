@@ -1,20 +1,67 @@
+import secrets
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from google.cloud import firestore
+from pydantic import BaseModel
 
 from app.agents.group_pool_agent import (
     NotAReceiptError,
     ReceiptUnreadableError,
     process_group_receipt,
 )
-from app.core.firebase import verify_token
+from app.core.entitlement import require_group_quota, require_group_scan_quota
+from app.core.firebase import firestore_client
 
 router = APIRouter(prefix="/groups", tags=["group_pool"])
+
+_INVITE_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def _generate_invite_code() -> str:
+    return "".join(secrets.choice(_INVITE_CODE_CHARS) for _ in range(6))
+
+
+class CreateGroupRequest(BaseModel):
+    name: str
+    currency: str = "MYR"
+    displayName: str
+
+
+@router.post("/create")
+async def create_group(
+    body: CreateGroupRequest,
+    uid: str = Depends(require_group_quota),
+):
+    group_ref = firestore_client.collection("groups").document()
+    invite_code = _generate_invite_code()
+    group_ref.set(
+        {
+            "name": body.name,
+            "ownerUid": uid,
+            "inviteCode": invite_code,
+            "memberUids": [uid],
+            "currency": body.currency,
+            "createdAt": firestore.SERVER_TIMESTAMP,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }
+    )
+    firestore_client.collection("groupMembers").add(
+        {
+            "groupId": group_ref.id,
+            "uid": uid,
+            "displayName": body.displayName,
+            "role": "owner",
+            "joinedAt": firestore.SERVER_TIMESTAMP,
+        }
+    )
+    return {"groupId": group_ref.id, "inviteCode": invite_code}
 
 
 @router.post("/scan-receipt")
 async def scan_group_receipt(
     file: UploadFile = File(...),
     target_currency: str = Form("MYR"),
-    uid: str = Depends(verify_token),
+    uid: str = Depends(require_group_scan_quota),
 ):
     image_bytes = await file.read()
     try:

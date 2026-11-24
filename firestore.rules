@@ -4,6 +4,13 @@ service cloud.firestore {
     match /users/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
+    match /subscriptions/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /passwordResetCodes/{email} {
+      allow read, write: if false;
+    }
     match /transactions/{txId} {
       allow read: if request.auth != null && request.auth.uid == resource.data.userID;
       allow create: if request.auth != null && request.auth.uid == request.resource.data.userID;
@@ -24,9 +31,11 @@ service cloud.firestore {
       // group up by invite code to join it (NFR-06a/b restrict the
       // sensitive data — expenses/splits — to members only, below).
       allow read: if request.auth != null;
-      allow create: if request.auth != null
-        && request.resource.data.ownerUid == request.auth.uid
-        && request.resource.data.memberUids == [request.auth.uid];
+      // Group creation goes through the backend's POST /groups endpoint, which
+      // enforces the free-tier 2-group cap server-side (Security Rules can't
+      // reliably count a user's existing documents) — the Admin SDK bypasses
+      // this rule entirely, so direct client creation is blocked outright.
+      allow create: if false;
       // A non-member is allowed to update *only* to add themselves to
       // memberUids (the join-by-invite-code flow) — every other field
       // must stay unchanged in that case. Any other update requires

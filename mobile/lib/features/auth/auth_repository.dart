@@ -114,8 +114,29 @@ class AuthRepository {
 
   Future<void> signOut() => _auth.signOut();
 
-  Future<void> sendPasswordReset(String email) {
-    return _auth.sendPasswordResetEmail(email: email);
+  /// Requests a 6-digit verification code be emailed to [email]. Always
+  /// succeeds from the caller's point of view — the backend returns the
+  /// same generic response whether or not the email is registered, to
+  /// avoid leaking which emails have accounts.
+  Future<void> requestPasswordResetCode(String email) {
+    return ApiClient().post(
+      '/auth/request-password-reset-code',
+      body: {'email': email},
+    );
+  }
+
+  /// Verifies [code] against the one emailed to [email] and, if valid, sets
+  /// [newPassword] directly via the backend's Firebase Admin SDK access.
+  /// Throws [ApiException] with a 400 status on an invalid/expired code.
+  Future<void> confirmPasswordReset({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) {
+    return ApiClient().post(
+      '/auth/confirm-password-reset',
+      body: {'email': email, 'code': code, 'newPassword': newPassword},
+    );
   }
 
   Stream<bool> budgetWarningAlertsEnabled() {

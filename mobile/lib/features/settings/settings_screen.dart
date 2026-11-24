@@ -11,6 +11,8 @@ import '../../core/text_scale.dart';
 import '../auth/auth_repository.dart';
 import '../finance/finance_repository.dart';
 import '../finance/models.dart';
+import '../subscription/paywall_launcher.dart';
+import '../subscription/paywall_screen.dart';
 import 'appearance_screen.dart';
 
 /// Account Settings Module (CP1 Fig 3.42). Reachable by tapping the avatar
@@ -408,6 +410,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       },
                     );
                   },
+                ),
+              ),
+              const SizedBox(height: 24),
+              _SectionLabel('PREMIUM', scheme: scheme),
+              const SizedBox(height: 10),
+              _SettingsCard(
+                scheme: scheme,
+                child: _SettingsRow(
+                  scheme: scheme,
+                  icon: Icons.workspace_premium_rounded,
+                  title: 'FinMind Premium',
+                  subtitle: 'Unlock unlimited scanning, forecasts & groups',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          const PaywallScreen(trigger: PaywallTrigger.general),
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 24),

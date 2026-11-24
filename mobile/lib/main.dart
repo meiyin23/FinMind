@@ -16,12 +16,19 @@ import 'core/text_scale.dart';
 import 'features/auth/auth_gate.dart';
 import 'features/auth/auth_repository.dart';
 import 'features/group_pool/group_pool_repository.dart';
+import 'features/subscription/subscription_repository.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await NotificationsService().initialize();
+  try {
+    await SubscriptionRepository.configure();
+  } catch (_) {
+    // RevenueCat isn't connected to a real project/API key yet — the rest
+    // of the app must still start normally, with offerings unavailable.
+  }
   runApp(const MainApp());
 }
 
@@ -44,6 +51,7 @@ class _MainAppState extends State<MainApp> {
   final _appLinks = AppLinks();
   StreamSubscription<Uri>? _linkSubscription;
   StreamSubscription<User?>? _authSubscription;
+  StreamSubscription<User?>? _subscriptionAuthSubscription;
   String? _pendingJoinCode;
 
   @override
@@ -53,12 +61,22 @@ class _MainAppState extends State<MainApp> {
       if (uri != null) _handleIncomingUri(uri);
     });
     _linkSubscription = _appLinks.uriLinkStream.listen(_handleIncomingUri);
+    _subscriptionAuthSubscription = FirebaseAuth.instance
+        .authStateChanges()
+        .listen((user) {
+          if (user != null) {
+            SubscriptionRepository().logIn(user.uid).catchError((_) {});
+          } else {
+            SubscriptionRepository().logOut().catchError((_) {});
+          }
+        });
   }
 
   @override
   void dispose() {
     _linkSubscription?.cancel();
     _authSubscription?.cancel();
+    _subscriptionAuthSubscription?.cancel();
     super.dispose();
   }
 

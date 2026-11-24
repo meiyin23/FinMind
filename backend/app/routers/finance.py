@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from app.agents.finance_agent import NotAReceiptError, ReceiptUnreadableError, process_receipt
+from app.core.entitlement import FREE_SCAN_LIMIT, enforce_quota, require_scan_quota
 from app.core.firebase import verify_token
 from app.services.openai_service import suggest_category_ai
 
@@ -11,7 +12,7 @@ router = APIRouter(prefix="/transactions", tags=["finance"])
 async def scan_receipt(
     file: UploadFile = File(...),
     target_currency: str = Form("MYR"),
-    uid: str = Depends(verify_token),
+    uid: str = Depends(require_scan_quota),
 ):
     image_bytes = await file.read()
     try:
@@ -34,6 +35,7 @@ async def scan_receipts_batch(
     target_currency: str = Form("MYR"),
     uid: str = Depends(verify_token),
 ):
+    enforce_quota(uid, "scanCountThisPeriod", FREE_SCAN_LIMIT, amount=len(files))
     results = []
     for file in files:
         image_bytes = await file.read()

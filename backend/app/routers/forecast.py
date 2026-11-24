@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.agents.forecast_agent import ForecastUnavailableError, query_forecast
-from app.core.firebase import firestore_client, verify_token
+from app.core.entitlement import require_forecast_quota
+from app.core.firebase import firestore_client
 
 router = APIRouter(prefix="/forecast", tags=["forecast"])
 
@@ -22,7 +23,7 @@ class ForecastQuery(BaseModel):
 @router.post("/query")
 async def forecast_query(
     body: ForecastQuery,
-    uid: str = Depends(verify_token),
+    uid: str = Depends(require_forecast_quota),
 ):
     history = (
         [turn.model_dump() for turn in body.history[-MAX_HISTORY_MESSAGES:]]

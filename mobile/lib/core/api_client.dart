@@ -52,7 +52,8 @@ Future<T> _withColdStartRetry<T>(Future<T> Function() attempt) async {
 class NetworkException implements Exception {
   final String message;
   NetworkException([
-    this.message = 'No internet connection. Please check your network and try again.',
+    this.message =
+        'No internet connection. Please check your network and try again.',
   ]);
 
   @override
@@ -63,10 +64,7 @@ class ApiClient {
   final String baseUrl;
   ApiClient({String? baseUrl}) : baseUrl = baseUrl ?? backendBaseUrl;
 
-  Future<Map<String, dynamic>> get(
-    String path, {
-    required String idToken,
-  }) {
+  Future<Map<String, dynamic>> get(String path, {required String idToken}) {
     return _withColdStartRetry(() async {
       final response = await http.get(
         Uri.parse('$baseUrl$path'),
@@ -81,14 +79,14 @@ class ApiClient {
 
   Future<Map<String, dynamic>> post(
     String path, {
-    required String idToken,
+    String? idToken,
     required Map<String, dynamic> body,
   }) {
     return _withColdStartRetry(() async {
       final response = await http.post(
         Uri.parse('$baseUrl$path'),
         headers: {
-          'Authorization': 'Bearer $idToken',
+          if (idToken != null) 'Authorization': 'Bearer $idToken',
           'Content-Type': 'application/json',
         },
         body: jsonEncode(body),
@@ -100,10 +98,7 @@ class ApiClient {
     });
   }
 
-  Future<Map<String, dynamic>> delete(
-    String path, {
-    required String idToken,
-  }) {
+  Future<Map<String, dynamic>> delete(String path, {required String idToken}) {
     return _withColdStartRetry(() async {
       final response = await http.delete(
         Uri.parse('$baseUrl$path'),
@@ -124,10 +119,7 @@ class ApiClient {
     Map<String, String> fields = const {},
   }) {
     return _withColdStartRetry(() async {
-      final request = http.MultipartRequest(
-        'POST',
-        Uri.parse('$baseUrl$path'),
-      )
+      final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$path'))
         ..headers['Authorization'] = 'Bearer $idToken'
         ..fields.addAll(fields)
         ..files.add(
@@ -149,10 +141,7 @@ class ApiClient {
     Map<String, String> fields = const {},
   }) {
     return _withColdStartRetry(() async {
-      final request = http.MultipartRequest(
-        'POST',
-        Uri.parse('$baseUrl$path'),
-      )
+      final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$path'))
         ..headers['Authorization'] = 'Bearer $idToken'
         ..fields.addAll(fields);
       for (final (bytes, filename) in files) {

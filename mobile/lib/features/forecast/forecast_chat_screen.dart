@@ -8,6 +8,10 @@ import '../../core/app_theme.dart';
 import '../../core/currency.dart';
 import '../../core/semantic_colors.dart';
 import '../../core/tap_scale.dart';
+import '../subscription/paywall_launcher.dart';
+import '../subscription/subscription_constants.dart';
+import '../subscription/subscription_repository.dart';
+import '../subscription/usage_indicator.dart';
 import 'forecast_repository.dart';
 
 class _ChatMessage {
@@ -83,6 +87,17 @@ class _ForecastChatScreenState extends State<ForecastChatScreen> {
   Future<void> _send([String? text]) async {
     final question = (text ?? _controller.text).trim();
     if (question.isEmpty || _isLoading) return;
+    if (!await SubscriptionRepository().canForecast()) {
+      if (!mounted) return;
+      await showLimitReachedDialog(
+        context,
+        trigger: PaywallTrigger.forecastLimit,
+        message:
+            'You\'ve used all $freeForecastLimit free Forecast Agent '
+            'questions for this month. Upgrade for unlimited budget insights.',
+      );
+      return;
+    }
     final history = _recentHistory();
     setState(() {
       _messages.add(_ChatMessage(isUser: true, text: question));
@@ -101,6 +116,16 @@ class _ForecastChatScreenState extends State<ForecastChatScreen> {
           ),
         );
       });
+    } on SubscriptionRequiredException {
+      setState(() => _messages.removeLast());
+      if (!mounted) return;
+      await showLimitReachedDialog(
+        context,
+        trigger: PaywallTrigger.forecastLimit,
+        message:
+            'You\'ve used all $freeForecastLimit free Forecast Agent '
+            'questions for this month. Upgrade for unlimited budget insights.',
+      );
     } on ForecastUnavailableException catch (e) {
       setState(
         () => _messages.add(
@@ -176,6 +201,8 @@ class _ForecastChatScreenState extends State<ForecastChatScreen> {
                         color: AppTheme.accentOnSurface(scheme),
                       ),
                     ),
+                    const SizedBox(height: 6),
+                    const UsageIndicator(kind: UsageIndicatorKind.forecast),
                   ],
                 ),
               ),
