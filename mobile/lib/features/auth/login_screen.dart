@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_theme.dart';
@@ -131,6 +134,27 @@ class _LoginScreenState extends State<LoginScreen> {
       if (e.code != GoogleSignInExceptionCode.canceled) {
         setState(
           () => _errorMessage = 'Google sign-in failed. Please try again.',
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      setState(() => _errorMessage = _friendlyAuthError(e));
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _signInWithApple() async {
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+    try {
+      await _authRepository.signInWithApple();
+      // On success, AuthGate's authStateChanges listener navigates on for us.
+    } on SignInWithAppleAuthorizationException catch (e) {
+      if (e.code != AuthorizationErrorCode.canceled) {
+        setState(
+          () => _errorMessage = 'Apple sign-in failed. Please try again.',
         );
       }
     } on FirebaseAuthException catch (e) {
@@ -332,11 +356,35 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 24),
                       _OrDivider(scheme: scheme),
                       const SizedBox(height: 16),
-                      _SocialButton(
-                        icon: const Icon(Icons.g_mobiledata_rounded, size: 26),
-                        label: 'Google',
-                        onPressed: _isSubmitting ? null : _signInWithGoogle,
-                        scheme: scheme,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _SocialButton(
+                              icon: const Icon(
+                                Icons.g_mobiledata_rounded,
+                                size: 26,
+                              ),
+                              label: 'Google',
+                              onPressed: _isSubmitting
+                                  ? null
+                                  : _signInWithGoogle,
+                              scheme: scheme,
+                            ),
+                          ),
+                          if (Platform.isIOS) ...[
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _SocialButton(
+                                icon: const Icon(Icons.apple_rounded, size: 26),
+                                label: 'Apple',
+                                onPressed: _isSubmitting
+                                    ? null
+                                    : _signInWithApple,
+                                scheme: scheme,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 16),
                     ],

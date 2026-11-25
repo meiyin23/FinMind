@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.core.firebase import firestore_client
+from app.services.email_service import EmailDeliveryError
 from app.services.password_reset_service import (
     InvalidResetCodeError,
     confirm_password_reset,
@@ -25,7 +26,13 @@ class ConfirmResetBody(BaseModel):
 
 @router.post("/request-password-reset-code")
 async def request_code(body: RequestCodeBody):
-    await request_password_reset_code(firestore_client, body.email)
+    try:
+        await request_password_reset_code(firestore_client, body.email)
+    except EmailDeliveryError:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not send the verification code right now. Please try again shortly.",
+        )
     return {"message": _GENERIC_REQUEST_MESSAGE}
 
 

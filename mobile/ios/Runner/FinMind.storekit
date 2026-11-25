@@ -1,0 +1,135 @@
+{
+  "identifier" : "39D9FDAF-2C7D-4689-9C62-C3FE59ADDAAB",
+  "nonRenewingSubscriptions" : [],
+  "products" : [],
+  "settings" : {
+    "_billingIssuesEnabled" : false,
+    "_disableDialogs" : false,
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "MYS",
+    "_storeKitErrors" : [
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Load Products"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Purchase"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Verification"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "App Store Sync"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Subscription Status"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "App Transaction"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Manage Subscriptions Sheet"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Refund Request Sheet"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Offer Code Redeem Sheet"
+      }
+    ]
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "8017013F-7C88-4A2A-8C3D-804A8BB3B5B7",
+      "localizations" : [],
+      "name" : "FinMind Premium",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "7.90",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "A42E3D5C-96B5-4057-A386-363AE85F75E0",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Unlimited receipt scanning and Forecast Agent queries.",
+              "displayName" : "Smart Scan & Forecast",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.finmind.mobile.scanforecast.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Smart Scan & Forecast Monthly",
+          "subscriptionGroupID" : "8017013F-7C88-4A2A-8C3D-804A8BB3B5B7",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "4.90",
+          "familyShareable" : false,
+          "groupNumber" : 2,
+          "internalID" : "BAE62048-CD26-4C2F-9AA0-A48B609C1EE3",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Unlimited Group Pool groups and group receipt scanning.",
+              "displayName" : "Group Pool",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.finmind.mobile.grouppool.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Group Pool Monthly",
+          "subscriptionGroupID" : "8017013F-7C88-4A2A-8C3D-804A8BB3B5B7",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "9.90",
+          "familyShareable" : false,
+          "groupNumber" : 3,
+          "internalID" : "C5B1E2A0-1234-4F11-9A7E-6E0B6A5C9D2F",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Everything in Smart Scan & Forecast and Group Pool, for less.",
+              "displayName" : "All Access",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.finmind.mobile.allaccess.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "All Access Monthly",
+          "subscriptionGroupID" : "8017013F-7C88-4A2A-8C3D-804A8BB3B5B7",
+          "type" : "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

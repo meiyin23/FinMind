@@ -1,9 +1,26 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../../core/api_client.dart';
+
+String _generateNonce([int length = 32]) {
+  const charset =
+      '0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._';
+  final random = Random.secure();
+  return List.generate(
+    length,
+    (_) => charset[random.nextInt(charset.length)],
+  ).join();
+}
+
+String _sha256(String input) => sha256.convert(utf8.encode(input)).toString();
 
 class EmailNotVerifiedException implements Exception {
   final String message;
@@ -104,6 +121,46 @@ class AuthRepository {
         'userID': user.uid,
         'email': user.email,
         'fullName': user.displayName ?? '',
+        'profileImageURL': user.photoURL,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+    return userCredential;
+  }
+
+  /// FR-01a (Apple App Store Review Guideline 4.8: any app offering a
+  /// third-party login — here, Google — must offer "Sign in with Apple" as
+  /// an equivalent option). The nonce round-trip (generate -> hash -> send
+  /// hashed -> verify raw) is Apple's required replay-attack protection for
+  /// the native flow.
+  Future<UserCredential> signInWithApple() async {
+    final rawNonce = _generateNonce();
+    final credentialNonce = _sha256(rawNonce);
+    final appleCredential = await SignInWithApple.getAppleIDCredential(
+      scopes: [
+        AppleIDAuthorizationScopes.email,
+        AppleIDAuthorizationScopes.fullName,
+      ],
+      nonce: credentialNonce,
+    );
+    final oauthCredential = OAuthProvider('apple.com').credential(
+      idToken: appleCredential.identityToken,
+      rawNonce: rawNonce,
+      accessToken: appleCredential.authorizationCode,
+    );
+    final userCredential = await _auth.signInWithCredential(oauthCredential);
+    final user = userCredential.user;
+    if (user != null &&
+        (userCredential.additionalUserInfo?.isNewUser ?? false)) {
+      final fullName = [
+        appleCredential.givenName,
+        appleCredential.familyName,
+      ].where((part) => part != null && part.isNotEmpty).join(' ');
+      await _firestore.collection('users').doc(user.uid).set({
+        'userID': user.uid,
+        'email': user.email,
+        'fullName': fullName.isNotEmpty ? fullName : (user.displayName ?? ''),
         'profileImageURL': user.photoURL,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
