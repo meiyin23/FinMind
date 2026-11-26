@@ -8,7 +8,7 @@ import 'package:purchases_flutter/purchases_flutter.dart';
 import '../../core/api_client.dart';
 import 'subscription_status.dart';
 
-const _revenueCatPublicApiKey = 'REVENUECAT_PUBLIC_IOS_API_KEY';
+const _revenueCatPublicApiKey = 'appl_GlfrZhHKuMIKBbHBVCZzRyxuufj';
 
 class SubscriptionRepository {
   final FirebaseAuth _auth;

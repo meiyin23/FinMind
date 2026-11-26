@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -9,6 +11,8 @@ import '../../core/dialogs.dart';
 import '../../core/semantic_colors.dart';
 import '../subscription/paywall_launcher.dart';
 import '../subscription/subscription_constants.dart';
+import '../subscription/subscription_repository.dart';
+import '../subscription/subscription_status.dart';
 import 'group_detail_screen.dart';
 import 'group_pool_repository.dart';
 import 'models.dart';
@@ -23,9 +27,41 @@ class GroupsListScreen extends StatefulWidget {
 
 class _GroupsListScreenState extends State<GroupsListScreen> {
   final _repository = GroupPoolRepository();
+  final _subscriptionRepository = SubscriptionRepository();
+
+  // Cached purely so the "create group" sheet can tell instantly whether the
+  // free-tier cap is already reached, without waiting on a Cloud Run round
+  // trip just to be told no. Both streams are already backed by local
+  // Firestore snapshots, so this adds no extra latency. The backend's own
+  // check in /groups/create remains the real enforcement.
+  List<GroupModel> _groups = const [];
+  bool _groupPoolActive = false;
+  StreamSubscription<List<GroupModel>>? _groupsSub;
+  StreamSubscription<SubscriptionStatus>? _statusSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _groupsSub = _repository.myGroups().listen(
+      (groups) => setState(() => _groups = groups),
+    );
+    _statusSub = _subscriptionRepository.watchStatus().listen(
+      (status) => setState(() => _groupPoolActive = status.groupPoolActive),
+    );
+  }
+
+  @override
+  void dispose() {
+    _groupsSub?.cancel();
+    _statusSub?.cancel();
+    super.dispose();
+  }
 
   Future<void> _openCreateJoinSheet() async {
     final scheme = Theme.of(context).colorScheme;
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final ownedCount = _groups.where((g) => g.ownerUid == uid).length;
+    final atFreeLimit = !_groupPoolActive && ownedCount >= freeGroupLimit;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -38,6 +74,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
             child: _CreateJoinGroupSheet(
               repository: _repository,
               scheme: scheme,
+              atFreeLimit: atFreeLimit,
               onError: (message) => showMessageDialog(
                 context,
                 title: 'Could not join',
@@ -380,10 +417,12 @@ class _BalanceLabel extends StatelessWidget {
 class _CreateJoinGroupSheet extends StatefulWidget {
   final GroupPoolRepository repository;
   final ColorScheme scheme;
+  final bool atFreeLimit;
   final ValueChanged<String> onError;
   const _CreateJoinGroupSheet({
     required this.repository,
     required this.scheme,
+    required this.atFreeLimit,
     required this.onError,
   });
 
@@ -407,6 +446,19 @@ class _CreateJoinGroupSheetState extends State<_CreateJoinGroupSheet> {
   Future<void> _create() async {
     final name = _nameController.text.trim();
     if (name.isEmpty || _isCreating) return;
+    const limitMessage =
+        'The free plan is limited to $freeGroupLimit groups. Delete one, or upgrade to the Group Pool plan for unlimited groups.';
+    if (widget.atFreeLimit) {
+      // Already known locally (owned-group count + subscription status, both
+      // cached from Firestore snapshots) — show the paywall instantly instead
+      // of waiting on a Cloud Run round trip just to be told no.
+      await showLimitReachedDialog(
+        context,
+        trigger: PaywallTrigger.groupLimit,
+        message: limitMessage,
+      );
+      return;
+    }
     setState(() => _isCreating = true);
     try {
       await widget.repository.createGroup(name);
@@ -417,9 +469,7 @@ class _CreateJoinGroupSheetState extends State<_CreateJoinGroupSheet> {
         await showLimitReachedDialog(
           context,
           trigger: PaywallTrigger.groupLimit,
-          message:
-              e.detail ??
-              'The free plan is limited to $freeGroupLimit groups. Delete one, or upgrade to the Group Pool plan for unlimited groups.',
+          message: e.detail ?? limitMessage,
         );
         return;
       }
