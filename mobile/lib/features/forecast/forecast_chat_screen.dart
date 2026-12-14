@@ -112,7 +112,9 @@ class _ForecastChatScreenState extends State<ForecastChatScreen> {
           _ChatMessage(
             isUser: false,
             text: result.explanation,
-            result: result.intent == 'advice' ? null : result,
+            result: (result.intent == 'advice' || result.intent == 'off_topic')
+                ? null
+                : result,
           ),
         );
       });
@@ -354,6 +356,9 @@ class _ForecastResultCard extends StatelessWidget {
       case RiskLevel.caution:
         return (const Color(0xFFE0A25C), 'Caution');
       case RiskLevel.overBudget:
+        if (result.purchaseIsDecidingFactor == false) {
+          return (const Color(0xFFE0A25C), 'Pace: Over Budget');
+        }
         return (scheme.error, 'Over Budget');
       case null:
         return (scheme.onSurfaceVariant, '');

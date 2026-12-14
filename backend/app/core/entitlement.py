@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from fastapi import Depends, HTTPException
 from google.cloud import firestore
@@ -10,7 +10,6 @@ from app.services.subscription_service import (
     FREE_GROUP_LIMIT,
     FREE_GROUP_SCAN_LIMIT,
     FREE_SCAN_LIMIT,
-    USAGE_PERIOD_DAYS,
 )
 
 COUNTER_FIELDS = (
@@ -39,8 +38,11 @@ def _is_subscribed(data: dict, entitlement_id: str, now: datetime) -> bool:
 
 def _apply_reset_if_elapsed(data: dict, now: datetime) -> tuple[datetime, dict[str, int]]:
     period_start = data.get("usagePeriodStart")
-    if period_start is None or now - period_start >= timedelta(days=USAGE_PERIOD_DAYS):
-        return now, {field: 0 for field in COUNTER_FIELDS}
+    current_month_start = now.replace(
+        day=1, hour=0, minute=0, second=0, microsecond=0
+    )
+    if period_start is None or period_start < current_month_start:
+        return current_month_start, {field: 0 for field in COUNTER_FIELDS}
     return period_start, {field: data.get(field, 0) for field in COUNTER_FIELDS}
 
 

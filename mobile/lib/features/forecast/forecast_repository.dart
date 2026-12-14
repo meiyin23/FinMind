@@ -36,6 +36,7 @@ class ForecastResult {
   final double? estimatedPriceLow;
   final double? estimatedPriceHigh;
   final RiskLevel? riskLevel;
+  final bool? purchaseIsDecidingFactor;
   final String explanation;
   final bool? insufficientHistory;
   final int? daysOfHistoryAvailable;
@@ -58,6 +59,7 @@ class ForecastResult {
     required this.estimatedPriceLow,
     required this.estimatedPriceHigh,
     required this.riskLevel,
+    required this.purchaseIsDecidingFactor,
     required this.explanation,
     required this.insufficientHistory,
     required this.daysOfHistoryAvailable,
@@ -86,6 +88,7 @@ class ForecastResult {
       riskLevel: json['risk_level'] == null
           ? null
           : _riskLevelFromString(json['risk_level'] as String?),
+      purchaseIsDecidingFactor: json['purchase_is_deciding_factor'] as bool?,
       explanation: json['explanation'] as String? ?? '',
       insufficientHistory: json['insufficient_history'] as bool?,
       daysOfHistoryAvailable: json['days_of_history_available'] as int?,

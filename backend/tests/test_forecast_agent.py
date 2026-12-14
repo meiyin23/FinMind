@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 from app.agents.forecast_agent import (
     SAFE_THRESHOLD_RATIO,
+    _day_bounds,
     _month_bounds,
     _net_expense_total,
     _remaining_and_daily_allowance,
@@ -32,6 +33,13 @@ def test_month_bounds_december_rolls_into_next_year():
     start, end = _month_bounds(today)
     assert start == datetime(2026, 12, 1, tzinfo=timezone.utc)
     assert end == datetime(2027, 1, 1, tzinfo=timezone.utc)
+
+
+def test_day_bounds_spans_exactly_one_local_calendar_day():
+    now = datetime(2026, 6, 15, 23, 10, tzinfo=timezone.utc)
+    start, end = _day_bounds(now)
+    assert start == datetime(2026, 6, 15, tzinfo=timezone.utc)
+    assert end == datetime(2026, 6, 16, tzinfo=timezone.utc)
 
 
 def test_net_expense_total_sums_only_expenses_net_of_reimbursable():

@@ -9,6 +9,7 @@ import 'paywall_launcher.dart';
 import 'plan_display.dart';
 import 'subscription_constants.dart';
 import 'subscription_repository.dart';
+import 'subscription_status.dart';
 
 const _termsUrl = 'https://finmind-23013634.web.app/terms.html';
 const _privacyUrl = 'https://finmind-23013634.web.app/privacy.html';
@@ -27,6 +28,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
   bool _isWorking = false;
   String? _errorMessage;
   Offering? _offering;
+  SubscriptionStatus? _status;
 
   @override
   void initState() {
@@ -37,15 +39,41 @@ class _PaywallScreenState extends State<PaywallScreen> {
   Future<void> _loadOfferings() async {
     try {
       final offerings = await _repository.fetchOfferings();
+      final status = await _repository.fetchStatus();
       if (!mounted) return;
       setState(() {
         _offering = offerings.current;
+        _status = status;
         _isLoading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
     }
+  }
+
+  /// The plan matching the user's current active entitlements, or null if on
+  /// the free tier. FinMind's 3 subscriptions sit in a single RevenueCat
+  /// subscription group, so a user is only ever actively subscribed to one
+  /// of them at a time — both entitlements active means specifically the
+  /// All Access plan, never two separate simultaneous subscriptions.
+  PlanDisplayInfo? get _currentPlanInfo {
+    final status = _status;
+    if (status == null) return null;
+    final String productId;
+    if (status.scanForecastActive && status.groupPoolActive) {
+      productId = 'com.finmind.mobile.allaccess.monthly';
+    } else if (status.scanForecastActive) {
+      productId = 'com.finmind.mobile.scanforecast.monthly';
+    } else if (status.groupPoolActive) {
+      productId = 'com.finmind.mobile.grouppool.monthly';
+    } else {
+      return null;
+    }
+    for (final info in planDisplayInfos) {
+      if (info.productId == productId) return info;
+    }
+    return null;
   }
 
   Package? _packageFor(String productId) {
@@ -117,6 +145,83 @@ class _PaywallScreenState extends State<PaywallScreen> {
     }
   }
 
+  Future<void> _showManageSubscriptionDialog() async {
+    final scheme = Theme.of(context).colorScheme;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Manage or Cancel Subscription'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'FinMind subscriptions are billed and managed entirely '
+                'through your Apple ID, in line with Apple\'s App Store '
+                'policies.',
+                style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'To cancel or change your plan',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 12),
+              _ManageSubscriptionStep(
+                scheme: scheme,
+                number: '1',
+                text: 'Open the Settings app on your iPhone.',
+              ),
+              _ManageSubscriptionStep(
+                scheme: scheme,
+                number: '2',
+                text: 'Tap your name at the top.',
+              ),
+              _ManageSubscriptionStep(
+                scheme: scheme,
+                number: '3',
+                text: 'Tap "Subscriptions".',
+              ),
+              _ManageSubscriptionStep(
+                scheme: scheme,
+                number: '4',
+                text: 'Select FinMind, then tap "Cancel Subscription".',
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Your current plan stays active until the end of the '
+                'billing period you\'ve already paid for, and you won\'t '
+                'be charged again after cancelling.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: scheme.onSurfaceVariant,
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              _openUrl('https://apps.apple.com/account/subscriptions');
+            },
+            child: const Text('Open Subscription Settings'),
+          ),
+        ],
+      ),
+    );
+  }
+
   String get _headline {
     switch (widget.trigger) {
       case PaywallTrigger.scanLimit:
@@ -169,6 +274,39 @@ class _PaywallScreenState extends State<PaywallScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (_currentPlanInfo != null) ...[
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: AppTheme.accentOnSurface(
+                                  scheme,
+                                ).withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.verified_rounded,
+                                    color: AppTheme.accentOnSurface(scheme),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      "You're currently on "
+                                      '${_currentPlanInfo!.title}',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        color: AppTheme.accentOnSurface(
+                                          scheme,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                          ],
                           Text(
                             _headline,
                             style: Theme.of(context).textTheme.titleLarge
@@ -209,13 +347,16 @@ class _PaywallScreenState extends State<PaywallScreen> {
                         itemBuilder: (context, index) {
                           final info = planDisplayInfos[index];
                           final package = _packageFor(info.productId);
+                          final isCurrentPlan =
+                              _currentPlanInfo?.productId == info.productId;
                           return _PlanCard(
                             info: info,
                             priceString:
                                 package?.storeProduct.priceString ??
                                 info.mockPriceString,
                             isWorking: _isWorking,
-                            onTap: package == null
+                            isCurrentPlan: isCurrentPlan,
+                            onTap: (package == null || isCurrentPlan)
                                 ? null
                                 : () => _purchase(package),
                           );
@@ -231,6 +372,12 @@ class _PaywallScreenState extends State<PaywallScreen> {
                           TextButton(
                             onPressed: _isWorking ? null : _restore,
                             child: const Text('Restore Purchases'),
+                          ),
+                          TextButton(
+                            onPressed: _isWorking
+                                ? null
+                                : _showManageSubscriptionDialog,
+                            child: const Text('Manage or Cancel Subscription'),
                           ),
                           const SizedBox(height: 16),
                           Text(
@@ -280,18 +427,74 @@ class _PaywallScreenState extends State<PaywallScreen> {
   }
 }
 
+class _ManageSubscriptionStep extends StatelessWidget {
+  final ColorScheme scheme;
+  final String number;
+  final String text;
+
+  const _ManageSubscriptionStep({
+    required this.scheme,
+    required this.number,
+    required this.text,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 20,
+            height: 20,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppTheme.accentOnSurface(scheme).withValues(alpha: 0.15),
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              number,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.accentOnSurface(scheme),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Text(text, style: const TextStyle(fontSize: 13)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PlanCard extends StatelessWidget {
   final PlanDisplayInfo info;
   final String priceString;
   final bool isWorking;
+  final bool isCurrentPlan;
   final VoidCallback? onTap;
 
   const _PlanCard({
     required this.info,
     required this.priceString,
     required this.isWorking,
+    required this.isCurrentPlan,
     required this.onTap,
   });
+
+  String get _buttonLabel {
+    if (isCurrentPlan) return 'Current Plan';
+    if (onTap == null) return 'Coming soon';
+    return 'Get ${info.title}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -380,14 +583,16 @@ class _PlanCard extends StatelessWidget {
             child: highlighted
                 ? FilledButton(
                     onPressed: isWorking ? null : onTap,
-                    child: Text(
-                      onTap == null ? 'Coming soon' : 'Get ${info.title}',
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(_buttonLabel, maxLines: 1),
                     ),
                   )
                 : OutlinedButton(
                     onPressed: isWorking ? null : onTap,
-                    child: Text(
-                      onTap == null ? 'Coming soon' : 'Get ${info.title}',
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(_buttonLabel, maxLines: 1),
                     ),
                   ),
           ),

@@ -146,6 +146,16 @@ class GroupPoolRepository {
     });
   }
 
+  /// Deletes the group entirely — owner-only, and only once no other
+  /// members remain (enforced server-side, since there's no ownership
+  /// transfer feature to hand the group off to someone else otherwise). May
+  /// throw [ApiException] with a 409 status and an actionable message when
+  /// other members are still present.
+  Future<void> deleteGroup(String groupId) async {
+    final idToken = await FirebaseAuth.instance.currentUser!.getIdToken();
+    await ApiClient().delete('/groups/$groupId', idToken: idToken!);
+  }
+
   /// Returns an error message on failure, or null on success (including
   /// "already a member" — treated as a success, not an error).
   Future<String?> joinGroupByCode(String inviteCode) async {

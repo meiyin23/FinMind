@@ -34,6 +34,22 @@ class SubscriptionStatus {
   ) {
     if (data == null) return SubscriptionStatus.free();
     final entitlements = data['entitlements'] as Map<String, dynamic>?;
+
+    // Mirrors the backend's calendar-month reset (entitlement.py,
+    // _apply_reset_if_elapsed): the stored counts only apply to the
+    // current calendar month. If usagePeriodStart predates this month,
+    // the backend will reset them on the next scan/forecast/group-scan
+    // call, so the client must treat them as already zero rather than
+    // blocking on stale, pre-reset counts.
+    final utcNow = now.toUtc();
+    final currentMonthStart = DateTime.utc(utcNow.year, utcNow.month, 1);
+    final usagePeriodStart = (data['usagePeriodStart'] as Timestamp?)
+        ?.toDate()
+        .toUtc();
+    final periodElapsed =
+        usagePeriodStart == null ||
+        usagePeriodStart.isBefore(currentMonthStart);
+
     return SubscriptionStatus(
       scanForecastActive: _entitlementActive(
         entitlements,
@@ -41,11 +57,15 @@ class SubscriptionStatus {
         now,
       ),
       groupPoolActive: _entitlementActive(entitlements, 'group_pool', now),
-      scanCountThisPeriod: (data['scanCountThisPeriod'] as num?)?.toInt() ?? 0,
-      forecastCountThisPeriod:
-          (data['forecastCountThisPeriod'] as num?)?.toInt() ?? 0,
-      groupScanCountThisPeriod:
-          (data['groupScanCountThisPeriod'] as num?)?.toInt() ?? 0,
+      scanCountThisPeriod: periodElapsed
+          ? 0
+          : (data['scanCountThisPeriod'] as num?)?.toInt() ?? 0,
+      forecastCountThisPeriod: periodElapsed
+          ? 0
+          : (data['forecastCountThisPeriod'] as num?)?.toInt() ?? 0,
+      groupScanCountThisPeriod: periodElapsed
+          ? 0
+          : (data['groupScanCountThisPeriod'] as num?)?.toInt() ?? 0,
     );
   }
 

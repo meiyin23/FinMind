@@ -10,7 +10,13 @@ from app.agents.group_pool_agent import (
     process_group_receipt,
 )
 from app.core.entitlement import require_group_quota, require_group_scan_quota
-from app.core.firebase import firestore_client
+from app.core.firebase import firestore_client, verify_token
+from app.services.group_service import (
+    GroupHasOtherMembersError,
+    GroupNotFoundError,
+    NotGroupOwnerError,
+    delete_group,
+)
 
 router = APIRouter(prefix="/groups", tags=["group_pool"])
 
@@ -70,3 +76,28 @@ async def scan_group_receipt(
         raise HTTPException(status_code=422, detail=str(e))
     except ReceiptUnreadableError as e:
         raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.delete("/{group_id}")
+async def delete_group_endpoint(
+    group_id: str,
+    uid: str = Depends(verify_token),
+):
+    try:
+        delete_group(firestore_client, group_id, uid)
+    except GroupNotFoundError:
+        raise HTTPException(status_code=404, detail="Group not found.")
+    except NotGroupOwnerError:
+        raise HTTPException(
+            status_code=403,
+            detail="Only the group owner can delete this group.",
+        )
+    except GroupHasOtherMembersError:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This group still has other members. Remove them first "
+                "before deleting the group."
+            ),
+        )
+    return {"status": "deleted"}

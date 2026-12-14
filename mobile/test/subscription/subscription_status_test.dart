@@ -21,6 +21,7 @@ void main() {
         'entitlements': <String, dynamic>{},
         'scanCountThisPeriod': 5,
         'forecastCountThisPeriod': 3,
+        'usagePeriodStart': Timestamp.fromDate(DateTime.utc(2026, 6, 1)),
       }, now);
       expect(status.scanForecastActive, false);
       expect(status.scansRemaining, 0);
@@ -28,6 +29,48 @@ void main() {
       expect(status.canScan, false);
       expect(status.canForecast, false);
     });
+
+    test(
+      'stale counts from a prior calendar month do not block scanning, '
+      'mirroring the backend calendar-month reset',
+      () {
+        final status = SubscriptionStatus.fromFirestore({
+          'entitlements': <String, dynamic>{},
+          'scanCountThisPeriod': 5,
+          'forecastCountThisPeriod': 3,
+          'usagePeriodStart': Timestamp.fromDate(DateTime.utc(2026, 5, 20)),
+        }, now);
+        expect(status.scansRemaining, 5);
+        expect(status.forecastsRemaining, 3);
+        expect(status.canScan, true);
+        expect(status.canForecast, true);
+      },
+    );
+
+    test(
+      'counts from earlier in the same calendar month still count toward the limit',
+      () {
+        final status = SubscriptionStatus.fromFirestore({
+          'entitlements': <String, dynamic>{},
+          'scanCountThisPeriod': 5,
+          'usagePeriodStart': Timestamp.fromDate(DateTime.utc(2026, 6, 1)),
+        }, now);
+        expect(status.scansRemaining, 0);
+        expect(status.canScan, false);
+      },
+    );
+
+    test(
+      'a missing usagePeriodStart is treated as elapsed (never used this period yet)',
+      () {
+        final status = SubscriptionStatus.fromFirestore({
+          'entitlements': <String, dynamic>{},
+          'scanCountThisPeriod': 5,
+        }, now);
+        expect(status.scansRemaining, 5);
+        expect(status.canScan, true);
+      },
+    );
 
     test(
       'scan_forecast with a future expiry unlocks scanning/forecast regardless of counters',
@@ -64,6 +107,7 @@ void main() {
         },
         'scanCountThisPeriod': 5,
         'forecastCountThisPeriod': 0,
+        'usagePeriodStart': Timestamp.fromDate(DateTime.utc(2026, 6, 1)),
       }, now);
       expect(status.scanForecastActive, false);
       expect(status.canScan, false);
@@ -106,6 +150,7 @@ void main() {
       final free = SubscriptionStatus.fromFirestore({
         'entitlements': <String, dynamic>{},
         'groupScanCountThisPeriod': 5,
+        'usagePeriodStart': Timestamp.fromDate(DateTime.utc(2026, 6, 1)),
       }, now);
       expect(free.groupScansRemaining, 0);
       expect(free.canGroupScan, false);

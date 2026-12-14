@@ -55,30 +55,30 @@ def test_is_subscribed_checks_only_the_requested_entitlement():
 def test_reset_if_elapsed_resets_when_no_period_start_yet():
     now = datetime(2026, 6, 15, tzinfo=timezone.utc)
     period_start, counts = _apply_reset_if_elapsed({}, now)
-    assert period_start == now
+    assert period_start == datetime(2026, 6, 1, tzinfo=timezone.utc)
     assert counts["scanCountThisPeriod"] == 0
     assert counts["forecastCountThisPeriod"] == 0
     assert counts["groupScanCountThisPeriod"] == 0
 
 
-def test_reset_if_elapsed_resets_after_30_days():
+def test_reset_if_elapsed_resets_on_new_calendar_month():
     now = datetime(2026, 6, 15, tzinfo=timezone.utc)
     data = {
-        "usagePeriodStart": now - timedelta(days=31),
+        "usagePeriodStart": datetime(2026, 5, 20, tzinfo=timezone.utc),
         "scanCountThisPeriod": 5,
         "forecastCountThisPeriod": 3,
         "groupScanCountThisPeriod": 5,
     }
     period_start, counts = _apply_reset_if_elapsed(data, now)
-    assert period_start == now
+    assert period_start == datetime(2026, 6, 1, tzinfo=timezone.utc)
     assert counts["scanCountThisPeriod"] == 0
     assert counts["forecastCountThisPeriod"] == 0
     assert counts["groupScanCountThisPeriod"] == 0
 
 
-def test_reset_if_elapsed_keeps_counts_within_window():
+def test_reset_if_elapsed_keeps_counts_within_same_month():
     now = datetime(2026, 6, 15, tzinfo=timezone.utc)
-    original_start = now - timedelta(days=10)
+    original_start = datetime(2026, 6, 1, tzinfo=timezone.utc)
     data = {
         "usagePeriodStart": original_start,
         "scanCountThisPeriod": 2,
@@ -92,16 +92,29 @@ def test_reset_if_elapsed_keeps_counts_within_window():
     assert counts["groupScanCountThisPeriod"] == 4
 
 
-def test_reset_if_elapsed_at_exact_30_day_boundary_resets():
-    now = datetime(2026, 6, 15, tzinfo=timezone.utc)
+def test_reset_if_elapsed_resets_at_exact_month_start_boundary():
+    now = datetime(2026, 6, 1, 0, 0, 0, tzinfo=timezone.utc)
     data = {
-        "usagePeriodStart": now - timedelta(days=30),
+        "usagePeriodStart": datetime(2026, 5, 1, tzinfo=timezone.utc),
         "scanCountThisPeriod": 5,
         "forecastCountThisPeriod": 3,
         "groupScanCountThisPeriod": 5,
     }
     period_start, counts = _apply_reset_if_elapsed(data, now)
     assert period_start == now
+    assert counts["scanCountThisPeriod"] == 0
+
+
+def test_reset_if_elapsed_resets_across_year_boundary():
+    now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    data = {
+        "usagePeriodStart": datetime(2026, 12, 1, tzinfo=timezone.utc),
+        "scanCountThisPeriod": 5,
+        "forecastCountThisPeriod": 3,
+        "groupScanCountThisPeriod": 5,
+    }
+    period_start, counts = _apply_reset_if_elapsed(data, now)
+    assert period_start == datetime(2027, 1, 1, tzinfo=timezone.utc)
     assert counts["scanCountThisPeriod"] == 0
 
 

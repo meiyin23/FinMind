@@ -271,10 +271,14 @@ class _MembersTab extends StatelessWidget {
 
   Future<void> _shareInviteLink(BuildContext context) async {
     final link = 'finmind://join?code=${group.inviteCode}';
+    final box = context.findRenderObject() as RenderBox?;
     await Share.share(
       'Join my FinMind group "${group.name}"! Tap this link to join: $link\n\n'
       'Or enter code ${group.inviteCode} manually in the app.',
       subject: 'Join ${group.name} on FinMind',
+      sharePositionOrigin: box != null
+          ? box.localToGlobal(Offset.zero) & box.size
+          : null,
     );
   }
 

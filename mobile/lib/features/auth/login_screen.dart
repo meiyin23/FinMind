@@ -104,8 +104,6 @@ class _LoginScreenState extends State<LoginScreen> {
         );
         // On success, AuthGate's authStateChanges listener navigates on for us.
       }
-    } on EmailNotVerifiedException catch (e) {
-      setState(() => _errorMessage = e.message);
     } on FirebaseAuthException catch (e) {
       setState(() => _errorMessage = _friendlyAuthError(e));
     } finally {

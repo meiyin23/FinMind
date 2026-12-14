@@ -63,6 +63,8 @@ class SubscriptionRepository {
     }
   }
 
+  Future<SubscriptionStatus> fetchStatus() => _latestStatus();
+
   Future<bool> canScan() async => (await _latestStatus()).canScan;
 
   Future<bool> canForecast() async => (await _latestStatus()).canForecast;

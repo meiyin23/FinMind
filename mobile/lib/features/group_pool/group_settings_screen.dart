@@ -1,6 +1,9 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/api_client.dart';
 import '../../core/currency.dart';
+import '../../core/dialogs.dart';
 import 'group_pool_repository.dart';
 import 'models.dart';
 
@@ -22,6 +25,7 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
   late final _nameController = TextEditingController(text: widget.group.name);
   late String _currencyCode = widget.group.currency;
   bool _isSaving = false;
+  bool _isDeleting = false;
 
   @override
   void dispose() {
@@ -101,6 +105,58 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
     }
   }
 
+  Future<void> _deleteGroup() async {
+    if (_isDeleting) return;
+    final confirmed = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (context) => CupertinoAlertDialog(
+        title: const Text('Delete group?'),
+        content: const Text(
+          'This permanently deletes the group and all of its shared '
+          'expenses, splits, and settlement history. This cannot be undone.',
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    setState(() => _isDeleting = true);
+    try {
+      await _repository.deleteGroup(widget.group.id);
+      if (mounted) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        await showMessageDialog(
+          context,
+          title: 'Could Not Delete Group',
+          message: e.detail ?? 'Something went wrong. Please try again.',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        await showMessageDialog(
+          context,
+          title: 'Could Not Delete Group',
+          message: 'Something went wrong. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isDeleting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -176,6 +232,26 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
               FilledButton(
                 onPressed: _isSaving ? null : _save,
                 child: const Text('Save'),
+              ),
+              const SizedBox(height: 32),
+              Text(
+                'Danger zone',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: scheme.error,
+                  side: BorderSide(color: scheme.error),
+                ),
+                onPressed: _isDeleting ? null : _deleteGroup,
+                child: _isDeleting
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Delete Group'),
               ),
             ],
           ],

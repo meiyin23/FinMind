@@ -22,15 +22,6 @@ String _generateNonce([int length = 32]) {
 
 String _sha256(String input) => sha256.convert(utf8.encode(input)).toString();
 
-class EmailNotVerifiedException implements Exception {
-  final String message;
-  const EmailNotVerifiedException([
-    this.message =
-        'Please verify your email before logging in. We\'ve sent a new '
-        'verification link to your inbox.',
-  ]);
-}
-
 /// Thin wrapper around FirebaseAuth (FR-01a/b/c: register, log in, reset
 /// password, all via email/password). Session persistence across app
 /// restarts (NFR-07c) is the default behavior of firebase_auth, so no extra
@@ -73,33 +64,21 @@ class AuthRepository {
     return credential;
   }
 
-  /// Blocks sign-in for accounts created after email verification became
-  /// mandatory (flagged via `emailVerificationRequired` on the user doc)
-  /// until they've clicked the link in their verification email. Accounts
-  /// that existed before this requirement are grandfathered in and skip
-  /// this check entirely.
+  /// Signs in via Firebase Auth. Enforcement of mandatory email
+  /// verification (for accounts created after that requirement shipped,
+  /// flagged via `emailVerificationRequired` on the user doc) happens
+  /// centrally in [AuthGate] rather than here — checking it here raced
+  /// against AuthGate's own raw `authStateChanges` listener, which could
+  /// navigate to the main app before this check had a chance to run and
+  /// sign the user back out, flashing the dashboard with no visible
+  /// message. AuthGate now gates on verification status itself before
+  /// ever showing the main app, so every sign-in path (email/password,
+  /// Google, Apple, or a restored session) is covered the same way.
   Future<UserCredential> signIn({
     required String email,
     required String password,
-  }) async {
-    final credential = await _auth.signInWithEmailAndPassword(
-      email: email,
-      password: password,
-    );
-    final user = credential.user!;
-    await user.reload();
-    final refreshed = _auth.currentUser!;
-    if (!refreshed.emailVerified) {
-      final doc = await _firestore.collection('users').doc(refreshed.uid).get();
-      final requiresVerification =
-          doc.data()?['emailVerificationRequired'] as bool? ?? false;
-      if (requiresVerification) {
-        await refreshed.sendEmailVerification();
-        await _auth.signOut();
-        throw const EmailNotVerifiedException();
-      }
-    }
-    return credential;
+  }) {
+    return _auth.signInWithEmailAndPassword(email: email, password: password);
   }
 
   Future<UserCredential> signInWithGoogle() async {

@@ -29,6 +29,11 @@ def _month_bounds(today: datetime) -> tuple[datetime, datetime]:
     return start, next_month
 
 
+def _day_bounds(now: datetime) -> tuple[datetime, datetime]:
+    start = datetime(now.year, now.month, now.day, tzinfo=now.tzinfo)
+    return start, start + timedelta(days=1)
+
+
 def _net_expense_total(docs) -> float:
     total = 0.0
     for doc in docs:
@@ -60,6 +65,13 @@ def _compute_budget_pace(db: Client, uid: str, now: datetime) -> dict:
         .stream()
     )
     spent_so_far = _net_expense_total(month_tx)
+
+    day_start, day_end = _day_bounds(now)
+    today_tx = [
+        doc for doc in month_tx
+        if day_start <= doc.to_dict()["transactionDate"] < day_end
+    ]
+    spent_today = _net_expense_total(today_tx)
 
     window_start = now - timedelta(days=MIN_HISTORY_DAYS)
     history_tx = list(
@@ -99,6 +111,7 @@ def _compute_budget_pace(db: Client, uid: str, now: datetime) -> dict:
         "budget_limit": budget_limit,
         "currency": currency,
         "spent_so_far": spent_so_far,
+        "spent_today": spent_today,
         "avg_daily_spend": avg_daily_spend,
         "days_remaining": days_remaining,
         "insufficient_history": insufficient_history,
@@ -123,20 +136,28 @@ def _remaining_and_daily_allowance(pace: dict) -> tuple[float, float]:
     return remaining_budget, daily_allowance
 
 
-def _handle_advice_query(db: Client, uid: str, now: datetime, question: str, language: str) -> dict:
+def _handle_advice_query(
+    db: Client, uid: str, now: datetime, question: str, language: str,
+    history: list[dict] | None = None,
+) -> dict:
     pace = _compute_budget_pace(db, uid, now)
     remaining_budget, daily_allowance = _remaining_and_daily_allowance(pace)
     risk_level = _risk_level(pace["budget_limit"], remaining_budget)
+    daily_allowance = max(0.0, daily_allowance)
+    remaining_today = daily_allowance - pace["spent_today"]
 
     try:
         explanation = openai_service.generate_advice_response(
             question=question,
             remaining_budget=remaining_budget,
-            daily_allowance=max(0.0, daily_allowance),
+            daily_allowance=daily_allowance,
+            spent_today=pace["spent_today"],
+            remaining_today=remaining_today,
             days_remaining=pace["days_remaining"],
             risk_level=risk_level,
             currency=pace["currency"],
             language=language,
+            history=history,
         )
     except Exception as e:
         raise ForecastUnavailableError("OpenAI is currently unavailable.") from e
@@ -161,20 +182,28 @@ def _handle_advice_query(db: Client, uid: str, now: datetime, question: str, lan
     }
 
 
-def _handle_headroom_query(db: Client, uid: str, now: datetime, question: str, language: str) -> dict:
+def _handle_headroom_query(
+    db: Client, uid: str, now: datetime, question: str, language: str,
+    history: list[dict] | None = None,
+) -> dict:
     pace = _compute_budget_pace(db, uid, now)
     remaining_budget, daily_allowance = _remaining_and_daily_allowance(pace)
     risk_level = _risk_level(pace["budget_limit"], remaining_budget)
+    daily_allowance = max(0.0, daily_allowance)
+    remaining_today = daily_allowance - pace["spent_today"]
 
     try:
         explanation = openai_service.generate_headroom_explanation(
             question=question,
             remaining_budget=remaining_budget,
-            daily_allowance=max(0.0, daily_allowance),
+            daily_allowance=daily_allowance,
+            spent_today=pace["spent_today"],
+            remaining_today=remaining_today,
             days_remaining=pace["days_remaining"],
             risk_level=risk_level,
             currency=pace["currency"],
             language=language,
+            history=history,
         )
     except Exception as e:
         raise ForecastUnavailableError("OpenAI is currently unavailable.") from e
@@ -193,6 +222,33 @@ def _handle_headroom_query(db: Client, uid: str, now: datetime, question: str, l
         "estimated_price_low": None,
         "estimated_price_high": None,
         "risk_level": risk_level,
+        "explanation": explanation,
+        "insufficient_history": None,
+        "days_of_history_available": None,
+    }
+
+
+def _handle_off_topic_query(language: str) -> dict:
+    try:
+        explanation = openai_service.generate_off_topic_decline(language)
+    except Exception as e:
+        raise ForecastUnavailableError("OpenAI is currently unavailable.") from e
+
+    return {
+        "intent": "off_topic",
+        "currency": None,
+        "purchase_amount": None,
+        "purchase_description": None,
+        "budget_limit": None,
+        "remaining_after_purchase": None,
+        "projected_remaining_at_month_end": None,
+        "safe_to_spend": None,
+        "daily_allowance": None,
+        "days_remaining": None,
+        "estimated_price_low": None,
+        "estimated_price_high": None,
+        "risk_level": None,
+        "purchase_is_deciding_factor": None,
         "explanation": explanation,
         "insufficient_history": None,
         "days_of_history_available": None,
@@ -283,10 +339,12 @@ def query_forecast(
     language = extracted.get("language", "English")
 
     intent = extracted.get("intent")
+    if intent == "off_topic":
+        return _handle_off_topic_query(language)
     if intent == "stats":
         return _handle_stats_query(db, uid, now, question, extracted)
     if intent == "advice":
-        return _handle_advice_query(db, uid, now, question, language)
+        return _handle_advice_query(db, uid, now, question, language, history)
 
     amount = extracted.get("amount")
     purchase_amount = float(amount) if amount is not None else None
@@ -297,7 +355,7 @@ def query_forecast(
     estimated_price_high = float(estimated_max) if estimated_max is not None else None
 
     if purchase_amount is None and estimated_price_high is None:
-        return _handle_headroom_query(db, uid, now, question, language)
+        return _handle_headroom_query(db, uid, now, question, language, history)
 
     pace = _compute_budget_pace(db, uid, now)
     budget_limit = pace["budget_limit"]
@@ -374,6 +432,7 @@ def query_forecast(
             round(estimated_price_high, 2) if estimated_price_high is not None else None
         ),
         "risk_level": risk_level,
+        "purchase_is_deciding_factor": purchase_is_deciding_factor,
         "explanation": explanation,
         "insufficient_history": insufficient_history,
         "days_of_history_available": days_of_history,

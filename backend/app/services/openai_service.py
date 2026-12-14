@@ -185,6 +185,59 @@ def structure_receipt_items(ocr_text: str) -> dict:
     return data
 
 
+_FORECAST_SYSTEM_PROMPT = (
+    "You are FinMind's Spending Forecast Agent, a budgeting assistant built into the "
+    "FinMind personal finance app. Speak naturally and conversationally, like a real "
+    "chat assistant having an ongoing conversation — read what the user actually said "
+    "(including earlier turns) and respond to it directly, rather than a generic, "
+    "templated-sounding reply. You only discuss the user's own spending, budget, and "
+    "this app's budgeting features. Ground every figure you mention in the real data "
+    "the app gives you with each message — never invent, estimate, or recalculate a "
+    "number yourself. If the user asks about anything unrelated to their personal "
+    "finances/budgeting in this app (general knowledge, other topics, coding help, "
+    "medical/legal/relationship advice, etc.), politely decline in one short sentence "
+    "and steer the conversation back to their budget."
+)
+
+
+def _chat_messages(
+    history: list[dict] | None, final_user_content: str, system_prompt: str = _FORECAST_SYSTEM_PROMPT
+) -> list[dict]:
+    """Builds a real multi-turn messages array (system + prior turns + the
+    current turn) instead of flattening history into a single prompt string,
+    so the model has genuine conversational memory across follow-ups."""
+    messages = [{"role": "system", "content": system_prompt}]
+    for turn in history or []:
+        content = turn.get("content", "")
+        if content:
+            role = "user" if turn.get("role") == "user" else "assistant"
+            messages.append({"role": role, "content": content})
+    messages.append({"role": "user", "content": final_user_content})
+    return messages
+
+
+def generate_off_topic_decline(language: str) -> str:
+    """A question that _history_section's classifier marked off_topic. No
+    financial data is involved, so this is a tiny, low-risk call."""
+    response = _client.chat.completions.create(
+        model=settings.openai_model,
+        messages=[
+            {"role": "system", "content": _FORECAST_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": (
+                    "The user just asked something unrelated to their personal "
+                    "finances/budgeting. Politely decline in one short, friendly "
+                    f"sentence and invite them to ask about their budget instead. "
+                    f"Respond in {language}. Plain text only — no JSON, no markdown."
+                ),
+            },
+        ],
+        temperature=0.5,
+    )
+    return (response.choices[0].message.content or "").strip()
+
+
 def _history_section(history: list[dict] | None) -> str:
     """Renders recent chat turns (FR-05g) as a prompt prefix so a
     follow-up question ("what about for 2?", "and for transport?") can be
@@ -224,7 +277,14 @@ def extract_purchase_query(question: str, history: list[dict] | None = None) -> 
         'current budget", "any tips to save money this month", "should I cut back on '
         'something").\n'
         '- "headroom": too generic to be any of the above (e.g. just "how much can I '
-        'still spend this month").\n\n'
+        'still spend this month").\n'
+        '- "off_topic": not actually about the user\'s own personal spending, budget, '
+        "or this app's budgeting features at all (e.g. general knowledge questions, "
+        "requests for coding/homework help, medical/legal/relationship advice, or "
+        "just chit-chat unrelated to their finances). If the question is a follow-up "
+        "that still relates to budgeting in context (using the conversation history "
+        "above), do NOT mark it off_topic just because it doesn't repeat financial "
+        "words itself.\n\n"
         "For `purchase_check`: if an amount is explicitly stated or clearly implied by "
         "a number in the question, set `amount` to that exact number — never adjust "
         "it. If no amount is stated but the question names a specific real-world item, "
@@ -447,40 +507,40 @@ def generate_advice_response(
     question: str,
     remaining_budget: float,
     daily_allowance: float,
+    spent_today: float,
+    remaining_today: float,
     days_remaining: int,
     risk_level: str,
     currency: str,
     language: str,
+    history: list[dict] | None = None,
 ) -> str:
     """Generates a conversational suggestion/recommendation (e.g. "what can
     I eat on my budget?", "any tips to save money?"). Grounded in the user's
-    real, deterministically-computed budget figures, but rendered as a plain
-    chat reply rather than a structured forecast card — there's no single
-    purchase or risk verdict to show for this kind of question."""
-    prompt = (
-        "You are a budgeting assistant inside a personal finance app. A user asked for "
-        f'a suggestion: "{question}"\n\n'
-        "For context, here is their real current budget situation this month (computed "
-        "by the app, not by you):\n"
+    real, deterministically-computed budget figures, but free-form and
+    genuinely conversational — a real multi-turn chat, not a single
+    templated sentence rebuilt from scratch each turn."""
+    data_block = (
+        "Current budget data — computed by the app, use these exact figures, "
+        "never invent or recalculate your own:\n"
         f"- Remaining budget this month: {currency} {remaining_budget:.2f}\n"
         f"- Days left in the month: {days_remaining}\n"
         f"- Safe daily spending allowance for the rest of the month: {currency} "
         f"{daily_allowance:.2f}/day\n"
+        f"- Already spent today: {currency} {spent_today:.2f}\n"
+        f"- Remaining allowance for today specifically: {currency} "
+        f"{remaining_today:.2f}\n"
         f"- Risk level: {risk_level}\n\n"
-        "Give a short, practical, encouraging suggestion that responds to what they "
-        "asked. Make it feel personal and specific to THEIR situation by naturally "
-        "working in at least one concrete figure from above (e.g. their daily "
-        "allowance or days remaining) — do not give generic, templated-sounding "
-        "advice that could apply to anyone. If they're over budget, lean toward "
-        "low-cost or no-cost suggestions. Keep it to 1-2 short sentences. Do not "
-        "invent specific prices or claim to know what food/items they have.\n\n"
-        f"Respond in {language}, the language the question above was written in. Respond "
-        "with plain text only — no JSON, no markdown."
+        "If they're over budget, lean toward low-cost or no-cost suggestions. Do "
+        "not invent specific prices or claim to know what food/items they have.\n\n"
+        f"Respond in {language}, the language this question is written in. Plain "
+        "text only — no JSON, no markdown."
     )
+    messages = _chat_messages(history, f"{question}\n\n{data_block}")
     response = _client.chat.completions.create(
         model=settings.openai_model,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.5,
+        messages=messages,
+        temperature=0.6,
     )
     return (response.choices[0].message.content or "").strip()
 
@@ -490,36 +550,43 @@ def generate_headroom_explanation(
     question: str,
     remaining_budget: float,
     daily_allowance: float,
+    spent_today: float,
+    remaining_today: float,
     days_remaining: int,
     risk_level: str,
     currency: str,
     language: str,
+    history: list[dict] | None = None,
 ) -> str:
     """Generates a plain-language explanation for a question that didn't
     state a specific purchase amount (e.g. "how much can I still spend?").
     The figures are computed deterministically by forecast_agent — this call
-    only phrases them, it never recalculates."""
-    prompt = (
-        "You are a budgeting assistant inside a personal finance app. A user asked: "
-        f'"{question}"\n\n'
-        "They didn't mention a specific purchase amount, so the app computed their "
-        "remaining budget for the month and divided it evenly across the days left, "
-        "to give a simple daily spending allowance. The figures below will be shown "
-        "separately as numbers — do not restate the numbers or recalculate "
-        "anything. Just give ONE short, plain-language takeaway sentence (max ~15 "
-        "words), in an encouraging but honest tone, that references the daily "
-        "allowance:\n"
+    only phrases them, it never recalculates. Free-form and conversational,
+    carried over real multi-turn chat messages rather than a flattened,
+    single-sentence template."""
+    data_block = (
+        "They didn't mention a specific purchase amount. Current budget data — "
+        "computed by the app, use these exact figures, never invent or "
+        "recalculate your own:\n"
         f"- Remaining budget this month: {currency} {remaining_budget:.2f}\n"
         f"- Days left in the month: {days_remaining}\n"
         f"- Safe daily spending allowance: {currency} {daily_allowance:.2f}/day\n"
+        f"- Already spent today: {currency} {spent_today:.2f}\n"
+        f"- Remaining allowance for today specifically: {currency} "
+        f"{remaining_today:.2f}\n"
         f"- Risk level: {risk_level}\n\n"
-        f"Respond in {language}, the language the question above was written in. Respond "
-        "with a single plain-text sentence only — no JSON, no markdown, no numbers "
-        "repeated from above."
+        "If they're specifically asking how much they can still spend right now/"
+        "tonight, or pointing out that they already spent something earlier "
+        "today, answer using the 'Remaining allowance for today' figure above, "
+        "which already accounts for that — do not just restate the flat daily "
+        "allowance as if nothing has been spent yet.\n\n"
+        f"Respond in {language}, the language this question is written in. Plain "
+        "text only — no JSON, no markdown."
     )
+    messages = _chat_messages(history, f"{question}\n\n{data_block}")
     response = _client.chat.completions.create(
         model=settings.openai_model,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.3,
+        messages=messages,
+        temperature=0.4,
     )
     return (response.choices[0].message.content or "").strip()

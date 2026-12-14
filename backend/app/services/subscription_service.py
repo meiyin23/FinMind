@@ -10,7 +10,6 @@ FREE_SCAN_LIMIT = 5
 FREE_FORECAST_LIMIT = 3
 FREE_GROUP_LIMIT = 2
 FREE_GROUP_SCAN_LIMIT = 5
-USAGE_PERIOD_DAYS = 30
 
 
 def _parse_iso(value: str | None) -> datetime | None:
